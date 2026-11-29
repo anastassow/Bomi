@@ -115,23 +115,49 @@ typedef struct { Node base; Op op; Node* target; Node* value; }                 
 //     };
 // };
 
-Node* new_num(long value);
-Node* new_binop(Op op, Node* left, Node* right);
-Node* new_neg(Node* operand);
-Node* new_func(char* name, struct LinkedList* body, TypeKind return_type);
-Node* new_program(struct LinkedList* program);
-Node* new_return(Node* expr);
-Node* new_decl(TypeKind type, char* name, Node* init);
-Node* new_var(char* name);
-Node* new_assign(Op op, Node* target, Node* value);
-Node* new_expr_stmt(Node* expr);
-Node* new_unary(Op op, Node* operand);
+// Node* new_num(long value);
+// Node* new_binop(Op op, Node* left, Node* right);
+// Node* new_neg(Node* operand);
+// Node* new_func(char* name, struct LinkedList* body, TypeKind return_type);
+// Node* new_program(struct LinkedList* program);
+// Node* new_return(Node* expr);
+// Node* new_decl(TypeKind type, char* name, Node* init);
+// Node* new_var(char* name);
+// Node* new_assign(Op op, Node* target, Node* value);
+// Node* new_expr_stmt(Node* expr);
+// Node* new_unary(Op op, Node* operand);
+//
+// void list_append(struct LinkedList* dst, struct LinkedList* src);
 
-void list_append(struct LinkedList* dst, struct LinkedList* src);
+// declarations
+Node* new_translation_unit(struct LinkedList* declarations);
+Node* new_function_definition(struct LinkedList* specifiers, Node* declarator, Node* body);
+Node* new_declaration(struct LinkedList* specifiers, struct LinkedList* init_declarators);
+Node* new_init_declarator(Node* declarator, Node* initializer);
+Node* new_initializer_list(struct LinkedList* items);
+Node* new_parameter_declaration(struct LinkedList* specifiers, Node* declarator);
 
-// for debug clearance
+// specifiers
+Node* new_type_specifier(TypeKeyword keyword);
+
+// declarators
+Node* new_identifier_declarator(char* name);
+Node* new_function_declarator(Node* inner, struct LinkedList* parameters);
+
+// statements
+Node* new_compound_statement(struct LinkedList* items);
+Node* new_return_statement(Node* value);
+
+// expressions
+Node* new_identifier_expression(char* name);
+Node* new_integer_constant(long value);
+Node* new_unary_expression(Op op, Node* operand);
+Node* new_binary_expression(Op op, Node* left, Node* right);
+Node* new_assignment_expression(Op op, Node* target, Node* value);
+
+// debugging and cleanup
 const char* op_name(Op op);
-void print_tree(const Node *n, FILE *out);
-void free_tree(Node* n);
+void print_tree(const Node* node, FILE* out);
+void free_tree(Node* node);
 
 #endif //BOMI_AST_H
