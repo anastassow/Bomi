@@ -33,44 +33,63 @@ typedef enum {
     OP_PRE_INC, OP_PRE_DEC, OP_POST_INC, OP_POST_DEC, OP_SIZEOF,
 } Op;
 
-typedef enum {
-    TYPE_INT
-} TypeKind;
+typedef enum { TK_VOID, TK_INT} TypeKeyword;
 
 typedef enum {
-    NODE_NUM = 0x00,
-    NODE_BINOP = 0x01,
-    NODE_NEG = 0x02,
-    NODE_FUNC = 0x03,
-    NODE_PROGRAM = 0x04,
-    NODE_RETURN = 0x05,
-    NODE_DECLARATION = 0x06,
-    NODE_VAR = 0x07,
-    NODE_ASSIGN = 0x08,
-    NODE_EXPR_STMT = 0x09,
-    NODE_UNARY = 0x10
+    // declarations
+    NODE_TRANSLATION_UNIT, NODE_FUNCTION_DEFINITION, NODE_DECLARATION,
+    NODE_INIT_DECLARATOR, NODE_INITIALIZER_LIST, NODE_PARAMETER_DECLARATION,
+    // types
+    NODE_TYPE_SPECIFIER,
+    // declarators
+    NODE_IDENTIFIER_DECLARATOR, NODE_FUNCTION_DECLARATOR,
+    // statements
+    NODE_COMPOUND_STATEMENT, NODE_RETURN_STATEMENT,
+    // expressions
+    NODE_IDENTIFIER, NODE_INTEGER_CONSTANT, NODE_UNARY_EXPRESSION,
+    NODE_BINARY_EXPRESSION, NODE_ASSIGNMENT_EXPRESSION,
 } NodeType;
 
 typedef struct { NodeType type; struct Node* next; } Node;
 
-typedef struct { long value; }                                                          NumNode; // constNode
-typedef struct { Op op; Node* l; Node* r; }                                             BinOpNode; // oprerationNode
-typedef struct { char* name; struct LinkedList* body; TypeKind return_type;}            FuncNode; // int x(int z, int d) { } Decl -> decl func
-typedef struct { struct LinkedList* program; }                                          ProgramNode; //
-typedef struct { Node* expr; }                                                          ReturnNode;
-typedef struct { TypeKind type; char* name; Node* init; }                               DeclNode; // int x; int x = 10;
-typedef struct { char* name; }                                                          VarNode; // x += 4 -> x = x + 4
-typedef struct { Op op; Node* target; Node* value; }                                    AssignNode;
-typedef struct { Node* expr; }                                                          ExprStmtNode;
-typedef struct { Op op; Node* operand; }                                                UnaryNode;
+// typedef struct { long value; }                                                          NumNode; // constNode
+// typedef struct { Op op; Node* l; Node* r; }                                             BinOpNode; // oprerationNode
+// typedef struct { char* name; struct LinkedList* body; TypeKind return_type;}            FuncNode; // int x(int z, int d) { } Decl -> decl func
+// typedef struct { struct LinkedList* program; }                                          ProgramNode; //
+// typedef struct { Node* expr; }                                                          ReturnNode;
+// typedef struct { TypeKind type; char* name; Node* init; }                               DeclNode; // int x; int x = 10;
+// typedef struct { char* name; }                                                          VarNode; // x += 4 -> x = x + 4
+// typedef struct { Op op; Node* target; Node* value; }                                    AssignNode;
+// typedef struct { Node* expr; }                                                          ExprStmtNode;
+// typedef struct { Op op; Node* operand; }                                                UnaryNode;
 
 // new structures that are relevant for the grammar
-typedef struct { Node base; struct LinkedList* declarations; }                                     TranslationUnitNode; //ready
-typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; Node* body; }         FunctionDefinitionNode; // i haven't made a declarator struct and specifiers
-typedef struct { Node base; struct LinkedList* specifiers; struct LinkedList* init_declarators; }  DeclarationNode; // i haven't done specifiers
-typedef struct { Node base; Node* declarator; Node* initializer; }                                 InitDeclaratorNode; // i haven't done declarator
-typedef struct { Node base; struct LinkedList* items; }                                            InitializerListNode; // ready
 
+// declarations
+typedef struct { Node base; struct LinkedList* declarations; }                                      TranslationUnitNode; //ready
+typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; Node* body; }          FunctionDefinitionNode; // i haven't made a declarator struct and specifiers
+typedef struct { Node base; struct LinkedList* specifiers; struct LinkedList* init_declarators; }   DeclarationNode; // i haven't done specifiers
+typedef struct { Node base; Node* declarator; Node* initializer; }                                  InitDeclaratorNode; // i haven't done declarator
+typedef struct { Node base; struct LinkedList* items; }                                             InitializerListNode; // ready
+typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; }                      ParameterDeclarationNode; // specifiers left
+
+// specifiers
+typedef struct { Node base; TypeKeyword keyword; }                                                  TypeSpecifierNode;
+
+// declarators
+typedef struct { Node base; char* name; }                                                           IdentifierDeclaratorNode;
+typedef struct { Node base;  struct LinkedList* parameters; Node* inner; }                          FunctionDeclaratorNode;
+
+// statements
+typedef struct { Node base; struct LinkedList* items; }                                             CompoundStatementNode;
+typedef struct { Node base; Node* value; }                                                          ReturnStatementNode;
+
+// expressions
+typedef struct { Node base; char* name; }                                                           IdentifierExpressionNode;
+typedef struct { Node base; long value; }                                                           IntegerConstantNode;
+typedef struct { Node base; Op op; Node* left; Node* right; }                                       BinaryExpressionNode;
+typedef struct { Node base; Op op; Node* operand; }                                                 UnaryExpressionNode;
+typedef struct { Node base; Op op; Node* target; Node* value; }                                     AssignmentExpression;
 
 // struct Node{
 //     NodeType type;
