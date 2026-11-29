@@ -157,7 +157,7 @@ Node* new_assignment_expression(Op op, Node* target, Node* value);
 
 // debugging and cleanup
 const char* op_name(Op op);
-void print_tree(const Node* node, FILE* out);
-void free_tree(Node* node);
+void        print_tree(const Node* node, FILE* out);
+void        free_tree(Node* node);
 
 #endif //BOMI_AST_H
