@@ -66,12 +66,12 @@ typedef struct { NodeType type; struct Node* next; } Node;
 // new structures that are relevant for the grammar
 
 // declarations
-typedef struct { Node base; struct LinkedList* declarations; }                                      TranslationUnitNode; //ready
-typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; Node* body; }          FunctionDefinitionNode; // i haven't made a declarator struct and specifiers
-typedef struct { Node base; struct LinkedList* specifiers; struct LinkedList* init_declarators; }   DeclarationNode; // i haven't done specifiers
-typedef struct { Node base; Node* declarator; Node* initializer; }                                  InitDeclaratorNode; // i haven't done declarator
-typedef struct { Node base; struct LinkedList* items; }                                             InitializerListNode; // ready
-typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; }                      ParameterDeclarationNode; // specifiers left
+typedef struct { Node base; struct LinkedList* declarations; }                                      TranslationUnitNode;
+typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; Node* body; }          FunctionDefinitionNode;
+typedef struct { Node base; struct LinkedList* specifiers; struct LinkedList* init_declarators; }   DeclarationNode;
+typedef struct { Node base; Node* declarator; Node* initializer; }                                  InitDeclaratorNode;
+typedef struct { Node base; struct LinkedList* items; }                                             InitializerListNode;
+typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; }                      ParameterDeclarationNode;
 
 // specifiers
 typedef struct { Node base; TypeKeyword keyword; }                                                  TypeSpecifierNode;
