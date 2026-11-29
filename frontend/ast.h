@@ -6,8 +6,11 @@
 #define BOMI_AST_H
 
 #include <stdio.h>
-
+#include <stddef.h>
 #include "data_structures/linkedList.h"
+
+#define container_of(member_ptr, container_type, member_name) \
+    ((container_type*)((char*)(member_ptr) - offsetof(container_type, member_name)))
 
 typedef enum {
     /* arithmetic */
