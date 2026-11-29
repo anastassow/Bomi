@@ -57,8 +57,6 @@ typedef enum {
     NODE_BINARY_EXPRESSION, NODE_ASSIGNMENT_EXPRESSION,
 } NodeType;
 
-typedef struct { NodeType type; struct Node* next; } Node;
-
 // typedef struct { long value; }                                                          NumNode; // constNode
 // typedef struct { Op op; Node* l; Node* r; }                                             BinOpNode; // oprerationNode
 // typedef struct { char* name; struct LinkedList* body; TypeKind return_type;}            FuncNode; // int x(int z, int d) { } Decl -> decl func
@@ -71,6 +69,8 @@ typedef struct { NodeType type; struct Node* next; } Node;
 // typedef struct { Op op; Node* operand; }                                                UnaryNode;
 
 // new structures that are relevant for the grammar
+
+typedef struct Node{ NodeType type; struct Node* next; } Node;
 
 // declarations
 typedef struct { Node base; struct LinkedList* declarations; }                                      TranslationUnitNode;
