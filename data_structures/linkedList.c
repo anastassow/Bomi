@@ -54,6 +54,12 @@ size_t list_length(const LinkedList* list) {
 
 void list_free(LinkedList* list) {
     if (!list) return;
-    free_tree(list->head);
+
+    Node* item = list->head;
+    while (item) {
+        Node* next = item->next;
+        free_tree(item);
+        item = next;
+    }
     free(list);
 }
