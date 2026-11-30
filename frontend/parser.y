@@ -17,16 +17,23 @@ void yyerror(const char *s);
 
 IrProgram* p;
 Node* root;
+
+/* for C that bomi parses but cannot compile yet: report it and stop parsing.
+ * free the rule's own values first: Bison does not free them after YYERROR */
+#define NOT_SUPPORTED(what) do { yyerror(what " not supported yet"); YYERROR; } while (0)
 }
 
+/* what Bison frees when it gives up on a syntax error */
 %destructor { free_tree($$); } <n>
+%destructor { list_free($$); } <list>
+%destructor { free($$); } <s>
+%destructor { } translation_unit	/* root owns this list: main frees it */
 
 %union {
 	struct Node* n;
 	char* s;
 	long ival;
 	LinkedList* list;
-	TypeKind type;
 	Op op;
 }
 
@@ -44,20 +51,29 @@ Node* root;
 %token CHAR SHORT INT LONG SIGNED UNSIGNED FLOAT DOUBLE CONST VOLATILE VOID
 %token STRUCT UNION ENUM ELLIPSIS
 
-%type <n> statement expression_statement jump_statement
+/* expressions */
 %type <n> primary_expression postfix_expression unary_expression cast_expression
 %type <n> multiplicative_expression additive_expression shift_expression
 %type <n> relational_expression equality_expression and_expression
 %type <n> exclusive_or_expression inclusive_or_expression logical_and_expression
 %type <n> logical_or_expression conditional_expression assignment_expression
-%type <n> expression
-%type <s> declarator direct_declarator
-%type <list> statement_list compound_statement
-%type <type> type_specifier declaration_specifiers
-
-%type <list> declaration_list
-%type <n> init_declarator declaration init_declarator_list initializer
+%type <n> expression constant_expression
+%type <list> argument_expression_list
 %type <op> assignment_operator unary_operator
+
+/* declarations */
+%type <list> translation_unit
+%type <n> external_declaration function_definition
+%type <n> declaration init_declarator initializer
+%type <list> declaration_specifiers init_declarator_list initializer_list declaration_list
+%type <n> type_specifier
+%type <n> declarator direct_declarator parameter_declaration
+%type <list> parameter_type_list parameter_list
+
+/* statements */
+%type <n> statement labeled_statement compound_statement expression_statement
+%type <n> selection_statement iteration_statement jump_statement
+%type <list> statement_list
 
 %token CASE DEFAULT IF ELSE SWITCH WHILE DO FOR GOTO CONTINUE BREAK RETURN
 
@@ -65,35 +81,35 @@ Node* root;
 %%
 
 primary_expression
-	: IDENTIFIER { $$ = new_var($1); }
-	| CONSTANT { $$ = new_num($1); }
-	| STRING_LITERAL
-	| '(' expression ')' { $$ = $2; }
+	: IDENTIFIER		{ $$ = new_identifier_expression($1); }
+	| CONSTANT		{ $$ = new_integer_constant($1); }
+	| STRING_LITERAL	{ $$ = NULL; NOT_SUPPORTED("string literals"); }
+	| '(' expression ')'	{ $$ = $2; }
 	;
 
 postfix_expression
 	: primary_expression
-	| postfix_expression '[' expression ']'
-	| postfix_expression '(' ')'
-	| postfix_expression '(' argument_expression_list ')'
-	| postfix_expression '.' IDENTIFIER
-	| postfix_expression PTR_OP IDENTIFIER
-	| postfix_expression INC_OP				{ $$ = new_unary(OP_POST_INC, $1); }
-	| postfix_expression DEC_OP				{ $$ = new_unary(OP_POST_DEC, $1); }
+	| postfix_expression '[' expression ']'			{ free_tree($1); free_tree($3); $$ = NULL; NOT_SUPPORTED("arrays"); }
+	| postfix_expression '(' ')'				{ free_tree($1); $$ = NULL; NOT_SUPPORTED("function calls"); }
+	| postfix_expression '(' argument_expression_list ')'	{ free_tree($1); list_free($3); $$ = NULL; NOT_SUPPORTED("function calls"); }
+	| postfix_expression '.' IDENTIFIER			{ free_tree($1); free($3); $$ = NULL; NOT_SUPPORTED("struct members"); }
+	| postfix_expression PTR_OP IDENTIFIER			{ free_tree($1); free($3); $$ = NULL; NOT_SUPPORTED("struct members"); }
+	| postfix_expression INC_OP				{ $$ = new_unary_expression(OP_POST_INC, $1); }
+	| postfix_expression DEC_OP				{ $$ = new_unary_expression(OP_POST_DEC, $1); }
 	;
 
 argument_expression_list
-	: assignment_expression
-	| argument_expression_list ',' assignment_expression
+	: assignment_expression					{ $$ = list_new(); list_push($$, $1); }
+	| argument_expression_list ',' assignment_expression	{ $$ = $1; list_push($$, $3); }
 	;
 
 unary_expression
 	: postfix_expression
-	| INC_OP unary_expression 		{ $$ = new_unary(OP_PRE_INC, $2); }
-	| DEC_OP unary_expression 		{ $$ = new_unary(OP_PRE_DEC, $2); }
-	| unary_operator cast_expression 	{ $$ = new_unary($1, $2); }
-	| SIZEOF unary_expression 		{ yyerror("sizeof not supported yet"); free_tree($2); $$ = NULL; YYERROR; }
-	| SIZEOF '(' type_name ')'		{ yyerror("sizeof not supported yet"); $$ = NULL; YYERROR; }
+	| INC_OP unary_expression 		{ $$ = new_unary_expression(OP_PRE_INC, $2); }
+	| DEC_OP unary_expression 		{ $$ = new_unary_expression(OP_PRE_DEC, $2); }
+	| unary_operator cast_expression 	{ $$ = new_unary_expression($1, $2); }
+	| SIZEOF unary_expression 		{ free_tree($2); $$ = NULL; NOT_SUPPORTED("sizeof"); }
+	| SIZEOF '(' type_name ')'		{ $$ = NULL; NOT_SUPPORTED("sizeof"); }
 	;
 
 unary_operator
@@ -107,81 +123,81 @@ unary_operator
 
 cast_expression
 	: unary_expression
-	| '(' type_name ')' cast_expression	{ yyerror("casts not supported yet"); free_tree($4); $$ = NULL; YYERROR; }
+	| '(' type_name ')' cast_expression	{ free_tree($4); $$ = NULL; NOT_SUPPORTED("casts"); }
 	;
 
 multiplicative_expression
 	: cast_expression
-	| multiplicative_expression '*' cast_expression { $$ = new_binop(OP_MUL, $1, $3); }
-	| multiplicative_expression '/' cast_expression	{ $$ = new_binop(OP_DIV, $1, $3); }
-	| multiplicative_expression '%' cast_expression { $$ = new_binop(OP_MOD, $1, $3); }
+	| multiplicative_expression '*' cast_expression { $$ = new_binary_expression(OP_MUL, $1, $3); }
+	| multiplicative_expression '/' cast_expression	{ $$ = new_binary_expression(OP_DIV, $1, $3); }
+	| multiplicative_expression '%' cast_expression { $$ = new_binary_expression(OP_MOD, $1, $3); }
 	;
 
 additive_expression
 	: multiplicative_expression
-	| additive_expression '+' multiplicative_expression { $$ = new_binop(OP_ADD, $1, $3); }
-	| additive_expression '-' multiplicative_expression { $$ = new_binop(OP_SUB, $1, $3); }
+	| additive_expression '+' multiplicative_expression { $$ = new_binary_expression(OP_ADD, $1, $3); }
+	| additive_expression '-' multiplicative_expression { $$ = new_binary_expression(OP_SUB, $1, $3); }
 	;
 
 shift_expression
 	: additive_expression
-	| shift_expression LEFT_OP additive_expression	{ $$ = new_binop(OP_SHL, $1, $3); }
-	| shift_expression RIGHT_OP additive_expression	{ $$ = new_binop(OP_SHR, $1, $3); }
+	| shift_expression LEFT_OP additive_expression	{ $$ = new_binary_expression(OP_SHL, $1, $3); }
+	| shift_expression RIGHT_OP additive_expression	{ $$ = new_binary_expression(OP_SHR, $1, $3); }
 	;
 
 relational_expression
 	: shift_expression
-	| relational_expression '<' shift_expression
-	| relational_expression '>' shift_expression
-	| relational_expression LE_OP shift_expression
-	| relational_expression GE_OP shift_expression
+	| relational_expression '<' shift_expression	{ $$ = new_binary_expression(OP_LT, $1, $3); }
+	| relational_expression '>' shift_expression	{ $$ = new_binary_expression(OP_GT, $1, $3); }
+	| relational_expression LE_OP shift_expression	{ $$ = new_binary_expression(OP_LE, $1, $3); }
+	| relational_expression GE_OP shift_expression	{ $$ = new_binary_expression(OP_GE, $1, $3); }
 	;
 
 equality_expression
 	: relational_expression
-	| equality_expression EQ_OP relational_expression
-	| equality_expression NE_OP relational_expression
+	| equality_expression EQ_OP relational_expression	{ $$ = new_binary_expression(OP_EQ, $1, $3); }
+	| equality_expression NE_OP relational_expression	{ $$ = new_binary_expression(OP_NE, $1, $3); }
 	;
 
 and_expression
 	: equality_expression
-	| and_expression '&' equality_expression { $$ = new_binop(OP_BAND, $1, $3); }
+	| and_expression '&' equality_expression { $$ = new_binary_expression(OP_BAND, $1, $3); }
 	;
 
 exclusive_or_expression
 	: and_expression
-	| exclusive_or_expression '^' and_expression { $$ = new_binop(OP_BXOR, $1, $3); }
+	| exclusive_or_expression '^' and_expression { $$ = new_binary_expression(OP_BXOR, $1, $3); }
 	;
 
 inclusive_or_expression
 	: exclusive_or_expression
-	| inclusive_or_expression '|' exclusive_or_expression { $$ = new_binop(OP_BOR, $1, $3); }
+	| inclusive_or_expression '|' exclusive_or_expression { $$ = new_binary_expression(OP_BOR, $1, $3); }
 	;
 
 logical_and_expression
 	: inclusive_or_expression
-	| logical_and_expression AND_OP inclusive_or_expression
+	| logical_and_expression AND_OP inclusive_or_expression	{ $$ = new_binary_expression(OP_LAND, $1, $3); }
 	;
 
 logical_or_expression
 	: logical_and_expression
-	| logical_or_expression OR_OP logical_and_expression
+	| logical_or_expression OR_OP logical_and_expression	{ $$ = new_binary_expression(OP_LOR, $1, $3); }
 	;
 
 conditional_expression
 	: logical_or_expression
-	| logical_or_expression '?' expression ':' conditional_expression
+	| logical_or_expression '?' expression ':' conditional_expression	{ free_tree($1); free_tree($3); free_tree($5); $$ = NULL; NOT_SUPPORTED("the ?: operator"); }
 	;
 
 assignment_expression
 	: conditional_expression
 	| unary_expression assignment_operator assignment_expression {
-	      if (!$1 || $1->type != NODE_VAR) {
+	      if (!$1 || $1->type != NODE_IDENTIFIER) {
 		  yyerror("lvalue required as left operand of assignment");
 		  free_tree($1); free_tree($3);
 		  YYERROR;
 	      }
-	      $$ = new_assign($2, $1, $3);
+	      $$ = new_assignment_expression($2, $1, $3);
 	  }
 	;
 
@@ -201,7 +217,7 @@ assignment_operator
 
 expression
 	: assignment_expression
-	| expression ',' assignment_expression
+	| expression ',' assignment_expression	{ $$ = new_binary_expression(OP_COMMA, $1, $3); }
 	;
 
 constant_expression
@@ -209,31 +225,29 @@ constant_expression
 	;
 
 declaration
-	: declaration_specifiers ';' { $$ = NULL; }
-	| declaration_specifiers init_declarator_list ';' { $$ = $2; $$->decl.type = $1; }
+	: declaration_specifiers ';'				{ $$ = new_declaration($1, list_new()); }
+	| declaration_specifiers init_declarator_list ';'	{ $$ = new_declaration($1, $2); }
 	;
 
+/* right-recursive: the words after the first one are parsed first,
+ * so the first word goes to the front of their list */
 declaration_specifiers
-	: storage_class_specifier
-	| storage_class_specifier declaration_specifiers
-	| type_specifier { $$ = $1; }
-	| type_specifier declaration_specifiers
-	| type_qualifier
-	| type_qualifier declaration_specifiers
+	: storage_class_specifier				{ $$ = NULL; NOT_SUPPORTED("storage classes (typedef extern static auto register)"); }
+	| storage_class_specifier declaration_specifiers	{ list_free($2); $$ = NULL; NOT_SUPPORTED("storage classes (typedef extern static auto register)"); }
+	| type_specifier					{ $$ = list_new(); list_push($$, $1); }
+	| type_specifier declaration_specifiers			{ $$ = $2; list_push_front($$, $1); }
+	| type_qualifier					{ $$ = NULL; NOT_SUPPORTED("const and volatile"); }
+	| type_qualifier declaration_specifiers			{ list_free($2); $$ = NULL; NOT_SUPPORTED("const and volatile"); }
 	;
 
 init_declarator_list
-	: init_declarator	{ $$ = $1; }
-	| init_declarator_list ',' init_declarator {
-	      yyerror("multiple declarators not supported yet");
-	      free_tree($1); free_tree($3);
-	      YYERROR;
-	  }
+	: init_declarator				{ $$ = list_new(); list_push($$, $1); }
+	| init_declarator_list ',' init_declarator	{ $$ = $1; list_push($$, $3); }
 	;
 
 init_declarator
-	: declarator	{ $$ = new_decl(TYPE_INT, $1, NULL); }
-	| declarator '=' initializer	{ $$ = new_decl(TYPE_INT, $1, $3); }
+	: declarator			{ $$ = new_init_declarator($1, NULL); }
+	| declarator '=' initializer	{ $$ = new_init_declarator($1, $3); }
 	;
 
 storage_class_specifier
@@ -245,24 +259,24 @@ storage_class_specifier
 	;
 
 type_specifier
-	: VOID
-	| CHAR
-	| SHORT
-	| INT { $$ = TYPE_INT; }
-	| LONG
-	| FLOAT
-	| DOUBLE
-	| SIGNED
-	| UNSIGNED
-	| struct_or_union_specifier
-	| enum_specifier
-	| TYPE_NAME
+	: VOID				{ $$ = new_type_specifier(TK_VOID); }
+	| CHAR				{ $$ = NULL; NOT_SUPPORTED("char"); }
+	| SHORT				{ $$ = NULL; NOT_SUPPORTED("short"); }
+	| INT				{ $$ = new_type_specifier(TK_INT); }
+	| LONG				{ $$ = NULL; NOT_SUPPORTED("long"); }
+	| FLOAT				{ $$ = NULL; NOT_SUPPORTED("float"); }
+	| DOUBLE			{ $$ = NULL; NOT_SUPPORTED("double"); }
+	| SIGNED			{ $$ = NULL; NOT_SUPPORTED("signed"); }
+	| UNSIGNED			{ $$ = NULL; NOT_SUPPORTED("unsigned"); }
+	| struct_or_union_specifier	{ $$ = NULL; NOT_SUPPORTED("struct and union"); }
+	| enum_specifier		{ $$ = NULL; NOT_SUPPORTED("enum"); }
+	| TYPE_NAME			{ $$ = NULL; NOT_SUPPORTED("typedef names"); }
 	;
 
 struct_or_union_specifier
-	: struct_or_union IDENTIFIER '{' struct_declaration_list '}'
+	: struct_or_union IDENTIFIER '{' struct_declaration_list '}'	{ free($2); }
 	| struct_or_union '{' struct_declaration_list '}'
-	| struct_or_union IDENTIFIER
+	| struct_or_union IDENTIFIER					{ free($2); }
 	;
 
 struct_or_union
@@ -280,8 +294,8 @@ struct_declaration
 	;
 
 specifier_qualifier_list
-	: type_specifier specifier_qualifier_list
-	| type_specifier
+	: type_specifier specifier_qualifier_list	{ free_tree($1); }
+	| type_specifier				{ free_tree($1); }
 	| type_qualifier specifier_qualifier_list
 	| type_qualifier
 	;
@@ -292,15 +306,15 @@ struct_declarator_list
 	;
 
 struct_declarator
-	: declarator
-	| ':' constant_expression
-	| declarator ':' constant_expression
+	: declarator					{ free_tree($1); }
+	| ':' constant_expression			{ free_tree($2); }
+	| declarator ':' constant_expression		{ free_tree($1); free_tree($3); }
 	;
 
 enum_specifier
 	: ENUM '{' enumerator_list '}'
-	| ENUM IDENTIFIER '{' enumerator_list '}'
-	| ENUM IDENTIFIER
+	| ENUM IDENTIFIER '{' enumerator_list '}'	{ free($2); }
+	| ENUM IDENTIFIER				{ free($2); }
 	;
 
 enumerator_list
@@ -309,8 +323,8 @@ enumerator_list
 	;
 
 enumerator
-	: IDENTIFIER
-	| IDENTIFIER '=' constant_expression
+	: IDENTIFIER				{ free($1); }
+	| IDENTIFIER '=' constant_expression	{ free($1); free_tree($3); }
 	;
 
 type_qualifier
@@ -319,18 +333,18 @@ type_qualifier
 	;
 
 declarator
-	: pointer direct_declarator	{ $$ = $2; }
-	| direct_declarator		{ $$ = $1; }
+	: pointer direct_declarator	{ free_tree($2); $$ = NULL; NOT_SUPPORTED("pointers"); }
+	| direct_declarator
 	;
 
 direct_declarator
-	: IDENTIFIER					{ $$ = $1; } // var Node
+	: IDENTIFIER					{ $$ = new_identifier_declarator($1); }
 	| '(' declarator ')'				{ $$ = $2; }
-	| direct_declarator '[' constant_expression ']'	{ $$ = $1; }
-	| direct_declarator '[' ']'			{ $$ = $1; }
-	| direct_declarator '(' parameter_type_list ')'	{ $$ = $1; } // new func node
-	| direct_declarator '(' identifier_list ')'	{ $$ = $1; }
-	| direct_declarator '(' ')' 			{ $$ = $1; }
+	| direct_declarator '[' constant_expression ']'	{ free_tree($1); free_tree($3); $$ = NULL; NOT_SUPPORTED("arrays"); }
+	| direct_declarator '[' ']'			{ free_tree($1); $$ = NULL; NOT_SUPPORTED("arrays"); }
+	| direct_declarator '(' parameter_type_list ')'	{ $$ = new_function_declarator($1, $3); }
+	| direct_declarator '(' identifier_list ')'	{ free_tree($1); $$ = NULL; NOT_SUPPORTED("K&R parameter lists"); }
+	| direct_declarator '(' ')' 			{ $$ = new_function_declarator($1, list_new()); }
 	;
 
 pointer
@@ -348,23 +362,23 @@ type_qualifier_list
 
 parameter_type_list
 	: parameter_list
-	| parameter_list ',' ELLIPSIS
+	| parameter_list ',' ELLIPSIS	{ list_free($1); $$ = NULL; NOT_SUPPORTED("variadic functions (...)"); }
 	;
 
 parameter_list
-	: parameter_declaration
-	| parameter_list ',' parameter_declaration
+	: parameter_declaration				{ $$ = list_new(); list_push($$, $1); }
+	| parameter_list ',' parameter_declaration	{ $$ = $1; list_push($$, $3); }
 	;
 
 parameter_declaration
-	: declaration_specifiers declarator
-	| declaration_specifiers abstract_declarator
-	| declaration_specifiers
+	: declaration_specifiers declarator		{ $$ = new_parameter_declaration($1, $2); }
+	| declaration_specifiers abstract_declarator	{ list_free($1); $$ = NULL; NOT_SUPPORTED("unnamed pointer and array parameters"); }
+	| declaration_specifiers			{ $$ = new_parameter_declaration($1, NULL); }
 	;
 
 identifier_list
-	: IDENTIFIER
-	| identifier_list ',' IDENTIFIER
+	: IDENTIFIER				{ free($1); }
+	| identifier_list ',' IDENTIFIER	{ free($3); }
 	;
 
 type_name
@@ -381,99 +395,103 @@ abstract_declarator
 direct_abstract_declarator
 	: '(' abstract_declarator ')'
 	| '[' ']'
-	| '[' constant_expression ']'
+	| '[' constant_expression ']'				{ free_tree($2); }
 	| direct_abstract_declarator '[' ']'
-	| direct_abstract_declarator '[' constant_expression ']'
+	| direct_abstract_declarator '[' constant_expression ']'	{ free_tree($3); }
 	| '(' ')'
-	| '(' parameter_type_list ')'
+	| '(' parameter_type_list ')'					{ list_free($2); }
 	| direct_abstract_declarator '(' ')'
-	| direct_abstract_declarator '(' parameter_type_list ')'
+	| direct_abstract_declarator '(' parameter_type_list ')'	{ list_free($3); }
 	;
 
 initializer
-	: assignment_expression { $$ = $1; }
-	| '{' initializer_list '}'
-	| '{' initializer_list ',' '}'
+	: assignment_expression		{ $$ = $1; }
+	| '{' initializer_list '}'	{ $$ = new_initializer_list($2); }
+	| '{' initializer_list ',' '}'	{ $$ = new_initializer_list($2); }
 	;
 
 initializer_list
-	: initializer
-	| initializer_list ',' initializer
+	: initializer				{ $$ = list_new(); list_push($$, $1); }
+	| initializer_list ',' initializer	{ $$ = $1; list_push($$, $3); }
 	;
 
 statement
-	: labeled_statement 	{ $$ = NULL; }
+	: labeled_statement
 	| compound_statement
 	| expression_statement
-	| selection_statement	{ $$ = NULL; }
-	| iteration_statement	{ $$ = NULL; }
+	| selection_statement
+	| iteration_statement
 	| jump_statement
 	;
 
 labeled_statement
-	: IDENTIFIER ':' statement
-	| CASE constant_expression ':' statement
-	| DEFAULT ':' statement
+	: IDENTIFIER ':' statement			{ free($1); free_tree($3); $$ = NULL; NOT_SUPPORTED("labels"); }
+	| CASE constant_expression ':' statement	{ free_tree($2); free_tree($4); $$ = NULL; NOT_SUPPORTED("case"); }
+	| DEFAULT ':' statement				{ free_tree($3); $$ = NULL; NOT_SUPPORTED("default"); }
 	;
 
 compound_statement
-	: '{' '}'					{ $$ = list_new(); }
-	| '{' statement_list '}'			{ $$ = $2; }
-	| '{' declaration_list '}'			{ $$ = $2; }
-	| '{' declaration_list statement_list '}'	{ $$ = $2; list_append($$, $3); }
+	: '{' '}'					{ $$ = new_compound_statement(list_new()); }
+	| '{' statement_list '}'			{ $$ = new_compound_statement($2); }
+	| '{' declaration_list '}'			{ $$ = new_compound_statement($2); }
+	| '{' declaration_list statement_list '}'	{ list_append($2, $3); $$ = new_compound_statement($2); }
 	;
 
 declaration_list
-	: declaration			{ $$ = list_new(); if ($1) list_push($$, $1); }
-	| declaration_list declaration	{ $$ = $1;         if ($2) list_push($$, $2); }
+	: declaration			{ $$ = list_new(); list_push($$, $1); }
+	| declaration_list declaration	{ $$ = $1; list_push($$, $2); }
 	;
 
+/* list_push skips NULL, so an empty statement ; adds nothing */
 statement_list
 	: statement			{ $$ = list_new(); list_push($$, $1); }
 	| statement_list statement	{ $$ = $1; list_push($$, $2); }
 	;
 
+/* an expression used as a statement is the expression itself */
 expression_statement
 	: ';'			{ $$ = NULL; }
-	| expression ';'	{ $$ = new_expr_stmt($1); }
+	| expression ';'	{ $$ = $1; }
 	;
 
 selection_statement
-	: IF '(' expression ')' statement
-	| IF '(' expression ')' statement ELSE statement
-	| SWITCH '(' expression ')' statement
+	: IF '(' expression ')' statement			{ free_tree($3); free_tree($5); $$ = NULL; NOT_SUPPORTED("if"); }
+	| IF '(' expression ')' statement ELSE statement	{ free_tree($3); free_tree($5); free_tree($7); $$ = NULL; NOT_SUPPORTED("if"); }
+	| SWITCH '(' expression ')' statement			{ free_tree($3); free_tree($5); $$ = NULL; NOT_SUPPORTED("switch"); }
 	;
 
 iteration_statement
-	: WHILE '(' expression ')' statement
-	| DO statement WHILE '(' expression ')' ';'
-	| FOR '(' expression_statement expression_statement ')' statement
-	| FOR '(' expression_statement expression_statement expression ')' statement
+	: WHILE '(' expression ')' statement						{ free_tree($3); free_tree($5); $$ = NULL; NOT_SUPPORTED("while"); }
+	| DO statement WHILE '(' expression ')' ';'					{ free_tree($2); free_tree($5); $$ = NULL; NOT_SUPPORTED("do-while"); }
+	| FOR '(' expression_statement expression_statement ')' statement		{ free_tree($3); free_tree($4); free_tree($6); $$ = NULL; NOT_SUPPORTED("for"); }
+	| FOR '(' expression_statement expression_statement expression ')' statement	{ free_tree($3); free_tree($4); free_tree($5); free_tree($7); $$ = NULL; NOT_SUPPORTED("for"); }
 	;
 
 jump_statement
-	: GOTO IDENTIFIER ';'
-	| CONTINUE ';'
-	| BREAK ';'
-	| RETURN ';'			{ $$ = new_return(NULL); }
-	| RETURN expression ';'		{ $$ = new_return($2); }
+	: GOTO IDENTIFIER ';'		{ free($2); $$ = NULL; NOT_SUPPORTED("goto"); }
+	| CONTINUE ';'			{ $$ = NULL; NOT_SUPPORTED("continue"); }
+	| BREAK ';'			{ $$ = NULL; NOT_SUPPORTED("break"); }
+	| RETURN ';'			{ $$ = new_return_statement(NULL); }
+	| RETURN expression ';'		{ $$ = new_return_statement($2); }
 	;
 
+/* left-recursive: the first rule runs once, for the first declaration in the file.
+ * root keeps the pointer to the list, so it sees every declaration pushed after it */
 translation_unit
-	: external_declaration
-	| translation_unit external_declaration
+	: external_declaration				{ $$ = list_new(); list_push($$, $1); root = new_translation_unit($$); }
+	| translation_unit external_declaration		{ $$ = $1; list_push($$, $2); }
 	;
 
 external_declaration
-	: function_definition
-	| declaration
+	: function_definition 	{ $$ = $1; }
+	| declaration		{ $$ = $1; }
 	;
 
 function_definition
-	: declaration_specifiers declarator declaration_list compound_statement
-	| declaration_specifiers declarator compound_statement	 { list_push(root->program.program, new_func($2, $3, $1)); }
-	| declarator declaration_list compound_statement
-	| declarator compound_statement
+	: declaration_specifiers declarator declaration_list compound_statement	{ list_free($1); free_tree($2); list_free($3); free_tree($4); $$ = NULL; NOT_SUPPORTED("K&R parameter declarations"); }
+	| declaration_specifiers declarator compound_statement			{ $$ = new_function_definition($1, $2, $3); }
+	| declarator declaration_list compound_statement			{ free_tree($1); list_free($2); free_tree($3); $$ = NULL; NOT_SUPPORTED("K&R parameter declarations"); }
+	| declarator compound_statement						{ $$ = new_function_definition(list_new(), $1, $2); }
 	;
 
 %%
@@ -535,7 +553,6 @@ int main(int argc, char **argv) {
             yyin = fopen(path, "r");
             if (!yyin) { perror(path); return 1; }
         }
-	root = new_program(list_new());
         int rc = yyparse();
         if (rc != 0) { free_tree(root); return rc; }
 
