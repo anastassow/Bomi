@@ -45,8 +45,8 @@ typedef struct IrBlock{
 typedef struct IrFunc {
     char*           name;
     IrType          type;
-    IrInstr*        head;
-    IrInstr*        tail;
+    IrBlock*        head;
+    IrBlock*        tail;
     int             next_vreg;
     int             next_label;
     struct IrFunc*  next;
