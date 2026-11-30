@@ -6,6 +6,7 @@
 #define BOMI_IR_H
 
 #include <stdio.h>
+#include "data_structures/container_of.h"
 
 /* IR types (kept separate from the AST's TypeKind) */
 typedef enum { IR_VOID, IR_I32 } IrType;

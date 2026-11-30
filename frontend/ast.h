@@ -9,9 +9,7 @@
 #include <stddef.h>
 #include <assert.h>
 #include "data_structures/linkedList.h"
-
-#define container_of(member_ptr, container_type, member_name) \
-    ((container_type*)((char*)(member_ptr) - offsetof(container_type, member_name)))
+#include "data_structures/container_of.h"
 
 #define AS(node, container_type, expected_type) \
     (assert((node)->type == (expected_type)), container_of(node, container_type, base))
