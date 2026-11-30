@@ -111,16 +111,6 @@ Node* new_expr_stmt(Node* expr) {
     return n;
 }
 
-void list_append(struct LinkedList* dst, struct LinkedList* src) {
-    if (!src) return;
-    if (src->head) {
-        if (dst->head) dst->tail->next = src->head;
-        else           dst->head = src->head;
-        dst->tail = src->tail;
-    }
-    free(src);
-}
-
 Node* new_var(char* name) {
     Node* n = new_node(NODE_VAR);
     n->var.name = name;

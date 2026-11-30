@@ -20,6 +20,18 @@ void list_push(LinkedList* list, Node* item) {
     list->tail = item;
 }
 
+void list_append(LinkedList* destination, LinkedList* source) {
+    if (!source) return;
+
+    if (source->head) {
+        if (destination->head)  destination->tail->next = source->head;
+        else                    destination->head = source->head;
+
+        destination->tail = source->tail;                               //
+    }
+    free(source);
+}
+
 void list_free(LinkedList* list) {
     if (!list) return;
     free_tree(list->head);
