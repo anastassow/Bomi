@@ -96,7 +96,7 @@ typedef struct { Node base; char* name; }                                       
 typedef struct { Node base; long value; }                                                           IntegerConstantNode;
 typedef struct { Node base; Op op; Node* left; Node* right; }                                       BinaryExpressionNode;
 typedef struct { Node base; Op op; Node* operand; }                                                 UnaryExpressionNode;
-typedef struct { Node base; Op op; Node* target; Node* value; }                                     AssignmentExpression;
+typedef struct { Node base; Op op; Node* target; Node* value; }                                     AssignmentExpressionNode;
 
 // struct Node{
 //     NodeType type;

@@ -261,3 +261,147 @@ const char* op_name(Op op) {
 //         n = next;
 //     }
 // }
+
+static void* new_node(NodeType type, size_t size) {
+    Node* n = calloc(1, size);
+    if (!n) {
+        printf("Allocation failed! Calloc row %d. File %s", __LINE__, __FILE__);
+        exit(1);
+    }
+    n->type = type;
+
+    return n;
+}
+
+/* declarations */
+
+Node* new_translation_unit(struct LinkedList* declarations) {
+    TranslationUnitNode* n = new_node(NODE_TRANSLATION_UNIT, sizeof *n);
+    n->declarations = declarations;
+
+    return &n->base;
+}
+
+Node* new_function_definition(struct LinkedList* specifiers, Node* declarator, Node* body) {
+    FunctionDefinitionNode* n = new_node(NODE_FUNCTION_DEFINITION, sizeof *n);
+    n->specifiers = specifiers;
+    n->declarator = declarator;
+    n->body = body;
+
+    return &n->base;
+}
+
+Node* new_declaration(struct LinkedList* specifiers, struct LinkedList* init_declarators) {
+    DeclarationNode* n = new_node(NODE_DECLARATION, sizeof *n);
+    n->specifiers = specifiers;
+    n->init_declarators = init_declarators;
+
+    return &n->base;
+}
+
+Node* new_init_declarator(Node* declarator, Node* initializer) {
+    InitDeclaratorNode* n = new_node(NODE_INIT_DECLARATOR, sizeof *n);
+    n->declarator = declarator;
+    n->initializer = initializer;
+
+    return &n->base;
+}
+
+Node* new_initializer_list(struct LinkedList* items) {
+    InitializerListNode* n = new_node(NODE_INITIALIZER_LIST, sizeof *n);
+    n->items = items;
+
+    return &n->base;
+}
+
+Node* new_parameter_declaration(struct LinkedList* specifiers, Node* declarator) {
+    ParameterDeclarationNode* n = new_node(NODE_PARAMETER_DECLARATION, sizeof *n);
+    n->specifiers = specifiers;
+    n->declarator = declarator;
+
+    return &n->base;
+}
+
+/* specifiers */
+
+Node* new_type_specifier(TypeKeyword keyword) {
+    TypeSpecifierNode* n = new_node(NODE_TYPE_SPECIFIER, sizeof *n);
+    n->keyword = keyword;
+
+    return &n->base;
+}
+
+/* declarators */
+
+Node* new_identifier_declarator(char* name) {
+    IdentifierDeclaratorNode* n = new_node(NODE_IDENTIFIER_DECLARATOR, sizeof *n);
+    n->name = name;
+
+    return &n->base;
+}
+
+Node* new_function_declarator(Node* inner, struct LinkedList* parameters) {
+    FunctionDeclaratorNode* n = new_node(NODE_FUNCTION_DECLARATOR, sizeof *n);
+    n->inner = inner;
+    n->parameters = parameters;
+
+    return &n->base;
+}
+
+/* statements */
+
+Node* new_compound_statement(struct LinkedList* items) {
+    CompoundStatementNode* n = new_node(NODE_COMPOUND_STATEMENT, sizeof *n);
+    n->items = items;
+
+    return &n->base;
+}
+
+Node* new_return_statement(Node* value) {
+    ReturnStatementNode* n = new_node(NODE_RETURN_STATEMENT, sizeof *n);
+    n->value = value;
+
+    return &n->base;
+}
+
+/* expressions */
+
+Node* new_identifier_expression(char* name) {
+    IdentifierExpressionNode* n = new_node(NODE_IDENTIFIER, sizeof *n);
+    n->name = name;
+
+    return &n->base;
+}
+
+Node* new_integer_constant(long value) {
+    IntegerConstantNode* n = new_node(NODE_INTEGER_CONSTANT, sizeof *n);
+    n->value = value;
+
+    return &n->base;
+}
+
+Node* new_unary_expression(Op op, Node* operand) {
+    UnaryExpressionNode* n = new_node(NODE_UNARY_EXPRESSION, sizeof *n);
+    n->op = op;
+    n->operand = operand;
+
+    return &n->base;
+}
+
+Node* new_binary_expression(Op op, Node* left, Node* right) {
+    BinaryExpressionNode* n = new_node(NODE_BINARY_EXPRESSION, sizeof *n);
+    n->op = op;
+    n->left = left;
+    n->right = right;
+
+    return &n->base;
+}
+
+Node* new_assignment_expression(Op op, Node* target, Node* value) {
+    AssignmentExpressionNode* n = new_node(NODE_ASSIGNMENT_EXPRESSION, sizeof *n);
+    n->op = op;
+    n->target = target;
+    n->value = value;
+
+    return &n->base;
+}
