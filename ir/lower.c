@@ -8,6 +8,7 @@
 /* declarations (lower_program, the translation unit, is in lower.h) */
 static void    lower_global(LoweringContext* ctx, const Node* node);
 static void    lower_function(LoweringContext* ctx, const Node* node);
+static void    lower_global_declaration(LoweringContext* ctx, const Node* node);
 static void    lower_declaration(LoweringContext* ctx, const Node* node);
 
 /* statements */
@@ -25,7 +26,7 @@ static Operand lower_binop(LoweringContext* ctx, const Node* node);
 static Operand lower_assign(LoweringContext* ctx, const Node* node);
 
 /* helpers */
-static IrType  lower_type(TypeKind t);
+static IrType  lower_type(TypeKeyword t);
 static IrOp    lower_operator(Op op);
 static Op      compound_to_binary(Op op);
 
@@ -38,10 +39,7 @@ static void    symbols_free(LoweringContext* ctx);
 /* declarations implementation */
 
 IrProgram* lower_program(const Node* root) {
-    if (!root || root->type != NODE_PROGRAM) {
-        printf("Expected NODE_PROGRAM\n");
-        exit(1);
-    }
+    const TranslationUnitNode* unit = AS(root, TranslationUnitNode, NODE_TRANSLATION_UNIT);
 
     LoweringContext ctx = {
         .program = ir_program_new(),
@@ -50,13 +48,8 @@ IrProgram* lower_program(const Node* root) {
         .locals = NULL
     };
 
-    if (root->program.program) {
-        for (const Node* node = root->program.program->head;
-             node;
-             node = node->next) {
-
-             lower_global(&ctx, node);
-             }
+    list_for_each(declaration, unit->declarations) {
+        lower_global(&ctx, declaration);
     }
 
     return ctx.program;
@@ -66,11 +59,13 @@ static void lower_global(LoweringContext* ctx, const Node* node ) {
     if (!node) return;
 
     switch (node->type) {
-        case NODE_FUNC:
+        case NODE_FUNCTION_DEFINITION:
             lower_function(ctx, node);
             break;
 
-            // Future AST nodes
+        case NODE_DECLARATION:
+            lower_global_declaration(ctx, node);
+            break;
 
         default:
             fprintf(stderr,
@@ -81,7 +76,7 @@ static void lower_global(LoweringContext* ctx, const Node* node ) {
 }
 
 static void lower_function(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_FUNC) {
+    if (!node || node->type != NODE_FUNCTION_DEFINITION) {
         printf("Expected NODE_FUNC\n");
         exit(1);
     }
@@ -403,7 +398,7 @@ static Operand lower_assign(LoweringContext* ctx, const Node* node) {
 
 /* helpers implementation */
 
-static IrType lower_type(TypeKind t) {
+static IrType lower_type(TypeKeyword t) {
     switch (t) {
         case TYPE_INT: return IR_I32;
         default:
