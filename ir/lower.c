@@ -13,6 +13,7 @@ static void    lower_declaration(LoweringContext* ctx, const Node* node);
 
 /* statements */
 static void    lower_statement(LoweringContext* ctx, const Node* node);
+static void    lower_compound(LoweringContext* ctx, const Node* node);
 static void    lower_return(LoweringContext* ctx, const Node* node);
 static void    lower_expr_stmt(LoweringContext* ctx, const Node* node);
 
@@ -27,6 +28,8 @@ static Operand lower_assign(LoweringContext* ctx, const Node* node);
 
 /* helpers */
 static IrType  lower_type(TypeKeyword t);
+static IrType  type_from_specifiers(const LinkedList* specifiers);
+static int     has_parameters(const FunctionDeclaratorNode* fdecl);
 static IrOp    lower_operator(Op op);
 static Op      compound_to_binary(Op op);
 
@@ -76,16 +79,21 @@ static void lower_global(LoweringContext* ctx, const Node* node ) {
 }
 
 static void lower_function(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_FUNCTION_DEFINITION) {
-        printf("Expected NODE_FUNC\n");
-        exit(1);
-    }
+    const FunctionDefinitionNode* unit = AS(node, FunctionDefinitionNode, NODE_FUNCTION_DEFINITION);
 
-    IrType ret_type = lower_type(node->func.return_type);
+    IrType ret_type = type_from_specifiers(unit->specifiers);
+
+    const FunctionDeclaratorNode*   fdecl = AS(unit->declarator, FunctionDeclaratorNode, NODE_FUNCTION_DECLARATOR);
+    const IdentifierDeclaratorNode* id    = AS(fdecl->inner, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+
+    if (has_parameters(fdecl)) {
+        fprintf(stderr, "Function parameters not supported yet: '%s'\n", id->name);
+        exit(EXIT_FAILURE);
+    }
 
     ctx->current_func = ir_func_new(
         ctx->program,
-        node->func.name,
+        id->name,
         ret_type
     );
 
@@ -94,16 +102,7 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
         "entry"
     );
 
-    if (node->func.body) {
-        for (const Node* stmt = node->func.body->head;
-            stmt;
-            stmt = stmt->next) {
-
-            if (ir_block_terminated(ctx->current_block)) break;
-
-            lower_statement(ctx, stmt);
-            }
-    }
+    lower_compound(ctx, unit->body);
 
     if (!ir_block_terminated(ctx->current_block)) {
         ir_ret(ctx->current_block,
@@ -143,6 +142,11 @@ static void lower_statement(LoweringContext* ctx, const Node* node) {
 
     switch (node->type) {
 
+        case NODE_COMPOUND_STATEMENT: {
+            lower_compound(ctx, node);
+            break;
+        }
+
         case NODE_DECLARATION: {
             lower_declaration(ctx, node);
             break;
@@ -161,6 +165,18 @@ static void lower_statement(LoweringContext* ctx, const Node* node) {
         default:
             printf("Unsupported statement type: %d\n", node->type);
             exit(1);
+    }
+}
+
+/* { item; item; ... }  ->  lower each item in order, and stop after a ret:
+ * a block ends with one terminator, so code after a return is never lowered.
+ * Used for the function body and for blocks nested inside it. */
+static void lower_compound(LoweringContext* ctx, const Node* node) {
+    const CompoundStatementNode* block = AS(node, CompoundStatementNode, NODE_COMPOUND_STATEMENT);
+
+    list_for_each(item, block->items) {
+        if (ir_block_terminated(ctx->current_block)) break;
+        lower_statement(ctx, item);
     }
 }
 
@@ -400,11 +416,38 @@ static Operand lower_assign(LoweringContext* ctx, const Node* node) {
 
 static IrType lower_type(TypeKeyword t) {
     switch (t) {
-        case TYPE_INT: return IR_I32;
+        case TK_INT:  return IR_I32;
+        case TK_VOID: return IR_VOID;
         default:
             fprintf(stderr, "Unsupported type: %d\n", t);
             exit(EXIT_FAILURE);
     }
+}
+
+/* The type the specifiers name. For now: exactly one TypeSpecifier (int or void),
+ * or none at all, which means int (implicit int, like legacy()). */
+static IrType type_from_specifiers(const LinkedList* specifiers) {
+    const Node* first = specifiers ? specifiers->head : NULL;
+
+    if (!first) return IR_I32;
+
+    if (first->next) {
+        fprintf(stderr, "Only one type specifier is supported\n");
+        exit(EXIT_FAILURE);
+    }
+
+    const TypeSpecifierNode* spec = AS(first, TypeSpecifierNode, NODE_TYPE_SPECIFIER);
+    return lower_type(spec->keyword);
+}
+
+/* f() and f(void) take no parameters; anything else has parameters */
+static int has_parameters(const FunctionDeclaratorNode* fdecl) {
+    const Node* first = fdecl->parameters ? fdecl->parameters->head : NULL;
+    if (!first) return 0;                                            /* f()     */
+
+    const ParameterDeclarationNode* p = AS(first, ParameterDeclarationNode, NODE_PARAMETER_DECLARATION);
+    return !(!first->next && !p->declarator
+             && type_from_specifiers(p->specifiers) == IR_VOID);    /* f(void) */
 }
 
 static IrOp lower_operator(Op op) {
