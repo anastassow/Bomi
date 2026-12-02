@@ -10,6 +10,7 @@ static void    lower_global(LoweringContext* ctx, const Node* node);
 static void    lower_function(LoweringContext* ctx, const Node* node);
 static void    lower_global_declaration(LoweringContext* ctx, const Node* node);
 static void    lower_declaration(LoweringContext* ctx, const Node* node);
+static Operand lower_initializer(LoweringContext* ctx, const Node* node);
 
 /* statements */
 static void    lower_statement(LoweringContext* ctx, const Node* node);
@@ -115,23 +116,62 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
 /* int x = init;  ->  %vN = alloca i32
  *                    store i32 <init>, ptr %vN      (only if there is an init) */
 static void lower_declaration(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_DECLARATION) {
-        printf("Expected NODE_DECLARATION\n");
-        exit(1);
+    const DeclarationNode* decl = AS(node, DeclarationNode, NODE_DECLARATION);
+
+    IrType type = type_from_specifiers(decl->specifiers);
+
+    list_for_each(item, decl->init_declarators) {
+        const InitDeclaratorNode* init = AS(item, InitDeclaratorNode, NODE_INIT_DECLARATOR);
+
+        switch (init->declarator->type) {
+            case NODE_FUNCTION_DECLARATOR: break;
+
+            case NODE_IDENTIFIER_DECLARATOR: {
+                const IdentifierDeclaratorNode* id = AS(init->declarator, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+
+                if (symbol_lookup(ctx, id->name)) {
+                    printf("Redeclaration of '%s'\n", id->name);
+                    exit(1);
+                }
+
+                Operand slot = ir_alloca(ctx->current_func, ctx->current_block);
+
+                symbol_add(ctx, id->name, slot);
+
+                if (init->initializer) {
+                    Operand value = lower_initializer(ctx, init->initializer);
+                    ir_store(ctx->current_block, value, slot);
+                }
+
+                break;
+            }
+
+            default:
+                fprintf(stderr, "Unsupported declarator: %d\n", init->declarator->type);
+                exit(EXIT_FAILURE);
+        }
     }
+}
 
-    if (symbol_lookup(ctx, node->decl.name)) {
-        printf("Redeclaration of '%s'\n", node->decl.name);
-        exit(1);
-    }
+/* int x = 5;    ->  the expression
+ * int x = {5};  ->  the one item inside the braces: an int takes exactly one.
+ * An item can itself be { ... }, so the list case calls this again. */
+static Operand lower_initializer(LoweringContext* ctx, const Node* node) {
+    switch (node->type) {
+        case NODE_INITIALIZER_LIST: {
+            const InitializerListNode* braces = AS(node, InitializerListNode, NODE_INITIALIZER_LIST);
+            const Node* first = braces->items ? braces->items->head : NULL;
 
-    Operand slot = ir_alloca(ctx->current_func, ctx->current_block);
+            if (!first || first->next) {
+                fprintf(stderr, "An int initializer needs exactly one item\n");
+                exit(EXIT_FAILURE);
+            }
 
-    symbol_add(ctx, node->decl.name, slot);
+            return lower_initializer(ctx, first);
+        }
 
-    if (node->decl.init) {
-        Operand value = lower_expr(ctx, node->decl.init);
-        ir_store(ctx->current_block, value, slot);
+        default:
+            return lower_expr(ctx, node);
     }
 }
 
