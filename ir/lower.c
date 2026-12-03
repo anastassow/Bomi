@@ -255,21 +255,15 @@ static Operand lower_expr(LoweringContext* ctx, const Node* node) {
         exit(EXIT_FAILURE);
     }
 
-    if (node->type == NODE_EXPR_STMT) {
-        node = node->expr_stmt.expr;
-
-        if (!node) return ir_none();
-    }
-
     switch (node->type) {
-        case NODE_NUM:      return lower_num(ctx, node);
-        case NODE_BINOP:    return lower_binop(ctx, node);
-        case NODE_VAR:      return lower_var(ctx, node);
-        case NODE_ASSIGN:   return lower_assign(ctx, node);
-        case NODE_UNARY:    return lower_unary(ctx, node);
+        case NODE_INTEGER_CONSTANT:      return lower_num(ctx, node);
+        case NODE_IDENTIFIER:            return lower_var(ctx, node);
+        case NODE_UNARY_EXPRESSION:      return lower_unary(ctx, node);
+        case NODE_BINARY_EXPRESSION:     return lower_binop(ctx, node);
+        case NODE_ASSIGNMENT_EXPRESSION: return lower_assign(ctx, node);
 
         default:
-            printf("Unsupported expression type: %d\n", node->type);
+            printf("Unsupported statement or expression type: %d\n", node->type);
             exit(1);
     }
 }
