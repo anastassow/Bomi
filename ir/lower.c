@@ -293,10 +293,13 @@ static Operand lower_lvalue(LoweringContext* ctx, const Node* node) {
     }
 
     switch (node->type) {
-        case NODE_VAR: {
-            const Symbol* sym = symbol_lookup(ctx, node->var.name);
+        case NODE_IDENTIFIER: {
+
+            const IdentifierExpressionNode* ie = AS(node, IdentifierExpressionNode, NODE_IDENTIFIER);
+
+            const Symbol* sym = symbol_lookup(ctx, ie->name);
             if (!sym) {
-                printf("Use of undeclared variable '%s'\n", node->var.name);
+                printf("Use of undeclared variable '%s'\n", ie->name);
                 exit(1);
             }
             return sym->addr;
