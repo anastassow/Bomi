@@ -326,30 +326,27 @@ static Operand lower_num(LoweringContext* ctx, const Node* node) {
 }
 
 static Operand lower_unary(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_UNARY) {
-        printf("Expected NODE_UNARY\n");
-        exit(1);
-    }
+    const UnaryExpressionNode* unary = AS(node, UnaryExpressionNode, NODE_UNARY_EXPRESSION);
 
     IrFunc*  f  = ctx->current_func;
     IrBlock* b  = ctx->current_block;
-    Op       op = node->unary.op;
+    Op       op = unary->op;
 
     switch (op) {
         case OP_NEG: {
-            Operand v = lower_expr(ctx, node->unary.operand);
+            Operand v = lower_expr(ctx, unary->operand);
             return ir_binop(f, b, IR_SUB, ir_imm(0), v);
         }
 
         case OP_POS:
-            return lower_expr(ctx, node->unary.operand);
+            return lower_expr(ctx, unary->operand);
         case OP_BNOT: {
-            Operand v = lower_expr(ctx, node->unary.operand);
+            Operand v = lower_expr(ctx, unary->operand);
             return ir_binop(f, b, IR_XOR, v, ir_imm(-1));
         }
         case OP_PRE_INC:  case OP_PRE_DEC:
         case OP_POST_INC: case OP_POST_DEC: {
-            Operand addr    = lower_lvalue(ctx, node->unary.operand);
+            Operand addr    = lower_lvalue(ctx, unary->operand);
             IrOp    add_sub = (op == OP_PRE_INC || op == OP_POST_INC) ? IR_ADD : IR_SUB;
 
             Operand old_v = ir_load(f, b, addr);
