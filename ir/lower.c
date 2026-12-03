@@ -5,27 +5,31 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* top level */
+/* declarations (lower_program, the translation unit, is in lower.h) */
 static void    lower_global(LoweringContext* ctx, const Node* node);
 static void    lower_function(LoweringContext* ctx, const Node* node);
+static void    lower_global_declaration(LoweringContext* ctx, const Node* node);
+static void    lower_declaration(LoweringContext* ctx, const Node* node);
+static Operand lower_initializer(LoweringContext* ctx, const Node* node);
 
 /* statements */
 static void    lower_statement(LoweringContext* ctx, const Node* node);
-static void    lower_declaration(LoweringContext* ctx, const Node* node);
+static void    lower_compound(LoweringContext* ctx, const Node* node);
 static void    lower_return(LoweringContext* ctx, const Node* node);
-static void    lower_expr_stmt(LoweringContext* ctx, const Node* node);
 
 /* expressions */
 static Operand lower_expr(LoweringContext* ctx, const Node* node);
-static Operand lower_num(LoweringContext* ctx, const Node* node);
 static Operand lower_var(LoweringContext* ctx, const Node* node);
+static Operand lower_lvalue(LoweringContext* ctx, const Node* node);
+static Operand lower_num(LoweringContext* ctx, const Node* node);
+static Operand lower_unary(LoweringContext* ctx, const Node* node);
 static Operand lower_binop(LoweringContext* ctx, const Node* node);
 static Operand lower_assign(LoweringContext* ctx, const Node* node);
-static Operand lower_unary(LoweringContext* ctx, const Node* node);
-static Operand lower_lvalue(LoweringContext* ctx, const Node* node);
 
 /* helpers */
-static IrType  lower_type(TypeKind t);
+static IrType  lower_type(TypeKeyword t);
+static IrType  type_from_specifiers(const LinkedList* specifiers);
+static int     has_parameters(const FunctionDeclaratorNode* fdecl);
 static IrOp    lower_operator(Op op);
 static Op      compound_to_binary(Op op);
 
@@ -35,17 +39,36 @@ static void    symbol_add(LoweringContext* ctx, const char* name, Operand addr);
 static void    symbols_free(LoweringContext* ctx);
 
 
-/* top level implementation  */
+/* declarations implementation */
+
+IrProgram* lower_program(const Node* root) {
+    const TranslationUnitNode* unit = AS(root, TranslationUnitNode, NODE_TRANSLATION_UNIT);
+
+    LoweringContext ctx = {
+        .program = ir_program_new(),
+        .current_func = NULL,
+        .current_block = NULL,
+        .locals = NULL
+    };
+
+    list_for_each(declaration, unit->declarations) {
+        lower_global(&ctx, declaration);
+    }
+
+    return ctx.program;
+}
 
 static void lower_global(LoweringContext* ctx, const Node* node ) {
     if (!node) return;
 
     switch (node->type) {
-        case NODE_FUNC:
+        case NODE_FUNCTION_DEFINITION:
             lower_function(ctx, node);
             break;
 
-            // Future AST nodes
+        case NODE_DECLARATION:
+            lower_global_declaration(ctx, node);
+            break;
 
         default:
             fprintf(stderr,
@@ -56,16 +79,21 @@ static void lower_global(LoweringContext* ctx, const Node* node ) {
 }
 
 static void lower_function(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_FUNC) {
-        printf("Expected NODE_FUNC\n");
-        exit(1);
-    }
+    const FunctionDefinitionNode* unit = AS(node, FunctionDefinitionNode, NODE_FUNCTION_DEFINITION);
 
-    IrType ret_type = lower_type(node->func.return_type);
+    IrType ret_type = type_from_specifiers(unit->specifiers);
+
+    const FunctionDeclaratorNode*   fdecl = AS(unit->declarator, FunctionDeclaratorNode, NODE_FUNCTION_DECLARATOR);
+    const IdentifierDeclaratorNode* id    = AS(fdecl->inner, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+
+    if (has_parameters(fdecl)) {
+        fprintf(stderr, "Function parameters not supported yet: '%s'\n", id->name);
+        exit(EXIT_FAILURE);
+    }
 
     ctx->current_func = ir_func_new(
         ctx->program,
-        node->func.name,
+        id->name,
         ret_type
     );
 
@@ -74,16 +102,7 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
         "entry"
     );
 
-    if (node->func.body) {
-        for (const Node* stmt = node->func.body->head;
-            stmt;
-            stmt = stmt->next) {
-
-            if (ir_block_terminated(ctx->current_block)) break;
-
-            lower_statement(ctx, stmt);
-            }
-    }
+    lower_compound(ctx, unit->body);
 
     if (!ir_block_terminated(ctx->current_block)) {
         ir_ret(ctx->current_block,
@@ -93,53 +112,109 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
     symbols_free(ctx);
 }
 
-/* statements implementation  */
+static void    lower_global_declaration(LoweringContext* ctx, const Node* node) {
+
+}
+
+/* int x = init;  ->  %vN = alloca i32
+ *                    store i32 <init>, ptr %vN      (only if there is an init) */
+static void lower_declaration(LoweringContext* ctx, const Node* node) {
+    const DeclarationNode* decl = AS(node, DeclarationNode, NODE_DECLARATION);
+
+    IrType type = type_from_specifiers(decl->specifiers);
+
+    list_for_each(item, decl->init_declarators) {
+        const InitDeclaratorNode* init = AS(item, InitDeclaratorNode, NODE_INIT_DECLARATOR);
+
+        switch (init->declarator->type) {
+            case NODE_FUNCTION_DECLARATOR: break;
+
+            case NODE_IDENTIFIER_DECLARATOR: {
+                const IdentifierDeclaratorNode* id = AS(init->declarator, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+
+                if (symbol_lookup(ctx, id->name)) {
+                    printf("Redeclaration of '%s'\n", id->name);
+                    exit(1);
+                }
+
+                Operand slot = ir_alloca(ctx->current_func, ctx->current_block);
+
+                symbol_add(ctx, id->name, slot);
+
+                if (init->initializer) {
+                    Operand value = lower_initializer(ctx, init->initializer);
+                    ir_store(ctx->current_block, value, slot);
+                }
+
+                break;
+            }
+
+            default:
+                fprintf(stderr, "Unsupported declarator: %d\n", init->declarator->type);
+                exit(EXIT_FAILURE);
+        }
+    }
+}
+
+/* int x = 5;    ->  the expression
+ * int x = {5};  ->  the one item inside the braces: an int takes exactly one.
+ * An item can itself be { ... }, so the list case calls this again. */
+static Operand lower_initializer(LoweringContext* ctx, const Node* node) {
+    switch (node->type) {
+        case NODE_INITIALIZER_LIST: {
+            const InitializerListNode* braces = AS(node, InitializerListNode, NODE_INITIALIZER_LIST);
+            const Node* first = braces->items ? braces->items->head : NULL;
+
+            if (!first || first->next) {
+                fprintf(stderr, "An int initializer needs exactly one item\n");
+                exit(EXIT_FAILURE);
+            }
+
+            return lower_initializer(ctx, first);
+        }
+
+        default:
+            return lower_expr(ctx, node);
+    }
+}
+
+
+/* statements implementation */
 
 static void lower_statement(LoweringContext* ctx, const Node* node) {
 
     switch (node->type) {
+
+        case NODE_COMPOUND_STATEMENT: {
+            lower_compound(ctx, node);
+            break;
+        }
 
         case NODE_DECLARATION: {
             lower_declaration(ctx, node);
             break;
         }
 
-        case NODE_RETURN: {
+        case NODE_RETURN_STATEMENT: {
             lower_return(ctx, node);
             break;
         }
 
-        case NODE_EXPR_STMT: {
-            lower_expr_stmt(ctx, node);
-            break;
-        }
-
         default:
-            printf("Unsupported statement type: %d\n", node->type);
-            exit(1);
+            (void)lower_expr(ctx, node);
+            break;
     }
 }
 
-/* int x = init;  ->  %vN = alloca i32
- *                    store i32 <init>, ptr %vN      (only if there is an init) */
-static void lower_declaration(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_DECLARATION) {
-        printf("Expected NODE_DECLARATION\n");
-        exit(1);
-    }
+/* { item; item; ... }  ->  lower each item in order, and stop after a ret:
+ * a block ends with one terminator, so code after a return is never lowered.
+ * Used for the function body and for blocks nested inside it. */
+static void lower_compound(LoweringContext* ctx, const Node* node) {
+    const CompoundStatementNode* block = AS(node, CompoundStatementNode, NODE_COMPOUND_STATEMENT);
 
-    if (symbol_lookup(ctx, node->decl.name)) {
-        printf("Redeclaration of '%s'\n", node->decl.name);
-        exit(1);
-    }
-
-    Operand slot = ir_alloca(ctx->current_func, ctx->current_block);
-
-    symbol_add(ctx, node->decl.name, slot);
-
-    if (node->decl.init) {
-        Operand value = lower_expr(ctx, node->decl.init);
-        ir_store(ctx->current_block, value, slot);
+    list_for_each(item, block->items) {
+        if (ir_block_terminated(ctx->current_block)) break;
+        lower_statement(ctx, item);
     }
 }
 
@@ -147,15 +222,12 @@ static void lower_declaration(LoweringContext* ctx, const Node* node) {
  * return;       ->  ret void
  * for now only for int */
 static void lower_return(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_RETURN) {
-        printf("Expected NODE_RETURN\n");
-        exit(1);
-    }
+    const ReturnStatementNode* ret = AS(node, ReturnStatementNode, NODE_RETURN_STATEMENT);
 
     IrFunc* f = ctx->current_func;
 
-    if (!node->ret.expr) {
-        if (f->ret_type != IR_VOID) {
+    if (!ret->value) {
+        if (f->type != IR_VOID) {
             printf("Function '%s' must return a value\n", f->name);
             exit(1);
         }
@@ -164,31 +236,15 @@ static void lower_return(LoweringContext* ctx, const Node* node) {
         return;
     }
 
-    if (f->ret_type == IR_VOID) {
+    if (f->type == IR_VOID) {
         printf("Void function '%s' cannot return a value\n", f->name);
         exit(1);
     }
 
-    Operand value = lower_expr(ctx, node->ret.expr);
+    Operand value = lower_expr(ctx, ret->value);
     ir_ret(ctx->current_block, value);
 }
 
-/* expr;  ->  lower expr for its side effects (e.g. x = x * 3;), drop the result */
-static void lower_expr_stmt(LoweringContext* ctx, const Node* node) {
-    if (!ctx || !ctx->current_func || !ctx->current_block) {
-        printf("Expression statement outside of a function\n");
-        exit(1);
-    }
-
-    if (!node || node->type != NODE_EXPR_STMT) {
-        printf("Expected NODE_EXPR_STMT\n");
-        exit(1);
-    }
-
-    if (!node->expr_stmt.expr) return;
-
-    (void)lower_expr(ctx, node->expr_stmt.expr);
-}
 
 /* expressions implementation */
 
@@ -203,52 +259,26 @@ static Operand lower_expr(LoweringContext* ctx, const Node* node) {
         exit(EXIT_FAILURE);
     }
 
-    if (node->type == NODE_EXPR_STMT) {
-        node = node->expr_stmt.expr;
-
-        if (!node) return ir_none();
-    }
-
     switch (node->type) {
-        case NODE_NUM:      return lower_num(ctx, node);
-        case NODE_BINOP:    return lower_binop(ctx, node);
-        case NODE_VAR:      return lower_var(ctx, node);
-        case NODE_ASSIGN:   return lower_assign(ctx, node);
-        case NODE_UNARY:    return lower_unary(ctx, node);
+        case NODE_INTEGER_CONSTANT:      return lower_num(ctx, node);
+        case NODE_IDENTIFIER:            return lower_var(ctx, node);
+        case NODE_UNARY_EXPRESSION:      return lower_unary(ctx, node);
+        case NODE_BINARY_EXPRESSION:     return lower_binop(ctx, node);
+        case NODE_ASSIGNMENT_EXPRESSION: return lower_assign(ctx, node);
 
         default:
-            printf("Unsupported expression type: %d\n", node->type);
+            printf("Unsupported statement or expression type: %d\n", node->type);
             exit(1);
     }
 }
 
-/* 42  ->  the constant itself, no instruction needed */
-static Operand lower_num(LoweringContext* ctx, const Node* node) {
-    (void)ctx;
-
-    if (!node || node->type != NODE_NUM) {
-        printf("Expected NODE_NUM\n");
-        exit(1);
-    }
-
-    if (node->num.value > INT32_MAX || node->num.value < INT32_MIN) {
-        printf("Integer constant %ld does not fit in an int\n", node->num.value);
-        exit(1);
-    }
-
-    return ir_imm(node->num.value);
-}
-
 /* x  ->  %vN = load i32, ptr <slot of x> */
 static Operand lower_var(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_VAR) {
-        printf("Expected NODE_VAR\n");
-        exit(1);
-    }
+    const IdentifierExpressionNode* ie = AS(node, IdentifierExpressionNode, NODE_IDENTIFIER);
 
-    const Symbol* sym = symbol_lookup(ctx, node->var.name);
+    const Symbol* sym = symbol_lookup(ctx, ie->name);
     if (!sym) {
-        printf("Use of undeclared variable '%s'\n", node->var.name);
+        printf("Use of undeclared variable '%s'\n", ie->name);
         exit(1);
     }
 
@@ -267,10 +297,13 @@ static Operand lower_lvalue(LoweringContext* ctx, const Node* node) {
     }
 
     switch (node->type) {
-        case NODE_VAR: {
-            const Symbol* sym = symbol_lookup(ctx, node->var.name);
+        case NODE_IDENTIFIER: {
+
+            const IdentifierExpressionNode* ie = AS(node, IdentifierExpressionNode, NODE_IDENTIFIER);
+
+            const Symbol* sym = symbol_lookup(ctx, ie->name);
             if (!sym) {
-                printf("Use of undeclared variable '%s'\n", node->var.name);
+                printf("Use of undeclared variable '%s'\n", ie->name);
                 exit(1);
             }
             return sym->addr;
@@ -282,81 +315,42 @@ static Operand lower_lvalue(LoweringContext* ctx, const Node* node) {
     }
 }
 
-/* l op r  ->  lower l, lower r, then %vN = op i32 l, r */
-static Operand lower_binop(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_BINOP) {
-        printf("Expected NODE_BINOP\n");
+/* 42  ->  the constant itself, no instruction needed */
+static Operand lower_num(LoweringContext* ctx, const Node* node) {
+    (void)ctx;
+
+    const IntegerConstantNode* c = AS(node, IntegerConstantNode, NODE_INTEGER_CONSTANT);
+
+    if (c->value > INT32_MAX || c->value < INT32_MIN) {
+        printf("Integer constant %ld does not fit in an int\n", c->value);
         exit(1);
     }
 
-    if (!node->binop.l || !node->binop.r) {
-        printf("Binary operation is missing an operand\n");
-        exit(1);
-    }
-
-    IrOp op = lower_operator(node->binop.op);
-
-    Operand l = lower_expr(ctx, node->binop.l);
-    Operand r = lower_expr(ctx, node->binop.r);
-
-    return ir_binop(ctx->current_func, ctx->current_block, op, l, r);
-}
-
-/* x = v   ->  store i32 v, ptr <slot of x>
- * x op= v ->  %a = load x;  %b = op %a, v;  store %b, ptr <slot of x>
- * assign.op is OP_ASSIGN for "=", or OP_ADD_ASSIGN, OP_SUB_ASSIGN, ... for "+=", "-=", ... */
-static Operand lower_assign(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_ASSIGN) {
-        printf("Expected NODE_ASSIGN\n");
-        exit(1);
-    }
-
-    if (!node->assign.value) {
-        printf("Assignment is missing a value\n");
-        exit(1);
-    }
-
-    /* where the value goes: the target's slot */
-    Operand addr = lower_lvalue(ctx, node->assign.target);
-
-    Operand value = lower_expr(ctx, node->assign.value);
-
-    if (node->assign.op != OP_ASSIGN) {
-        IrOp op = lower_operator(compound_to_binary(node->assign.op));
-        Operand current = ir_load(ctx->current_func, ctx->current_block, addr);
-        value = ir_binop(ctx->current_func, ctx->current_block, op, current, value);
-    }
-
-    ir_store(ctx->current_block, value, addr);
-
-    return value;
+    return ir_imm(c->value);
 }
 
 static Operand lower_unary(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_UNARY) {
-        printf("Expected NODE_UNARY\n");
-        exit(1);
-    }
+    const UnaryExpressionNode* unary = AS(node, UnaryExpressionNode, NODE_UNARY_EXPRESSION);
 
     IrFunc*  f  = ctx->current_func;
     IrBlock* b  = ctx->current_block;
-    Op       op = node->unary.op;
+    Op       op = unary->op;
 
     switch (op) {
         case OP_NEG: {
-            Operand v = lower_expr(ctx, node->unary.operand);
+            Operand v = lower_expr(ctx, unary->operand);
             return ir_binop(f, b, IR_SUB, ir_imm(0), v);
         }
 
         case OP_POS:
-            return lower_expr(ctx, node->unary.operand);
+            return lower_expr(ctx, unary->operand);
         case OP_BNOT: {
-            Operand v = lower_expr(ctx, node->unary.operand);
+            Operand v = lower_expr(ctx, unary->operand);
             return ir_binop(f, b, IR_XOR, v, ir_imm(-1));
         }
         case OP_PRE_INC:  case OP_PRE_DEC:
         case OP_POST_INC: case OP_POST_DEC: {
-            Operand addr    = lower_lvalue(ctx, node->unary.operand);
+            Operand addr    = lower_lvalue(ctx, unary->operand);
             IrOp    add_sub = (op == OP_PRE_INC || op == OP_POST_INC) ? IR_ADD : IR_SUB;
 
             Operand old_v = ir_load(f, b, addr);
@@ -373,15 +367,87 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
 
 }
 
+/* l op r  ->  lower l, lower r, then %vN = op i32 l, r */
+static Operand lower_binop(LoweringContext* ctx, const Node* node) {
+    const BinaryExpressionNode* binary = AS(node, BinaryExpressionNode, NODE_BINARY_EXPRESSION);
+
+    if (!binary->left || !binary->right) {
+        printf("Binary operation is missing an operand\n");
+        exit(1);
+    }
+
+    IrOp op = lower_operator(binary->op);
+
+    Operand l = lower_expr(ctx, binary->left);
+    Operand r = lower_expr(ctx, binary->right);
+
+    return ir_binop(ctx->current_func, ctx->current_block, op, l, r);
+}
+
+/* x = v   ->  store i32 v, ptr <slot of x>
+ * x op= v ->  %a = load x;  %b = op %a, v;  store %b, ptr <slot of x>
+ * assign->op is OP_ASSIGN for "=", or OP_ADD_ASSIGN, OP_SUB_ASSIGN, ... for "+=", "-=", ... */
+static Operand lower_assign(LoweringContext* ctx, const Node* node) {
+    const AssignmentExpressionNode* assign = AS(node, AssignmentExpressionNode, NODE_ASSIGNMENT_EXPRESSION);
+
+    if (!assign->value) {
+        printf("Assignment is missing a value\n");
+        exit(1);
+    }
+
+    /* where the value goes: the target's slot */
+    Operand addr = lower_lvalue(ctx, assign->target);
+
+    Operand value = lower_expr(ctx, assign->value);
+
+    if (assign->op != OP_ASSIGN) {
+        IrOp op = lower_operator(compound_to_binary(assign->op));
+        Operand current = ir_load(ctx->current_func, ctx->current_block, addr);
+        value = ir_binop(ctx->current_func, ctx->current_block, op, current, value);
+    }
+
+    ir_store(ctx->current_block, value, addr);
+
+    return value;
+}
+
+
 /* helpers implementation */
 
-static IrType lower_type(TypeKind t) {
+static IrType lower_type(TypeKeyword t) {
     switch (t) {
-        case TYPE_INT: return IR_I32;
+        case TK_INT:  return IR_I32;
+        case TK_VOID: return IR_VOID;
         default:
             fprintf(stderr, "Unsupported type: %d\n", t);
             exit(EXIT_FAILURE);
     }
+}
+
+/* The type the specifiers name. For now: exactly one TypeSpecifier (int or void),
+ * or none at all, which means int (implicit int, like legacy()). */
+static IrType type_from_specifiers(const LinkedList* specifiers) {
+    const Node* first = specifiers ? specifiers->head : NULL;
+
+    if (!first) return IR_I32;
+
+    if (first->next) {
+        fprintf(stderr, "Only one type specifier is supported\n");
+        exit(EXIT_FAILURE);
+    }
+
+    const TypeSpecifierNode* spec = AS(first, TypeSpecifierNode, NODE_TYPE_SPECIFIER);
+    return lower_type(spec->keyword);
+}
+
+/* f() and f(void) take no parameters; anything else has parameters */
+static int has_parameters(const FunctionDeclaratorNode* fdecl) {
+    const Node* first = fdecl->parameters ? fdecl->parameters->head : NULL;
+    if (!first) return 0;                                            /* f()     */
+
+    const ParameterDeclarationNode* p = AS(first, ParameterDeclarationNode, NODE_PARAMETER_DECLARATION);
+    return !(!first->next && !p->declarator
+             && type_from_specifiers(p->specifiers) == IR_VOID);    /* f(void) */
 }
 
 static IrOp lower_operator(Op op) {
@@ -424,6 +490,9 @@ static Op compound_to_binary(Op op) {
     }
 }
 
+
+/* symbol table implementation */
+
 static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name) {
     for (Symbol* s = ctx->locals; s; s = s->next) {
         if (strcmp(s->name, name) == 0) return s;
@@ -455,29 +524,4 @@ static void symbols_free(LoweringContext* ctx) {
     }
 
     ctx->locals = NULL;
-}
-
-IrProgram* lower_program(const Node* root) {
-    if (!root || root->type != NODE_PROGRAM) {
-        printf("Expected NODE_PROGRAM\n");
-        exit(1);
-    }
-
-    LoweringContext ctx = {
-        .program = ir_program_new(),
-        .current_func = NULL,
-        .current_block = NULL,
-        .locals = NULL
-    };
-
-    if (root->program.program) {
-        for (const Node* node = root->program.program->head;
-             node;
-             node = node->next) {
-
-             lower_global(&ctx, node);
-             }
-    }
-
-    return ctx.program;
 }

@@ -8,27 +8,24 @@
         if (!(str)) { printf("Calloc failed at line %d in file: %s", __LINE__, __FILE__); exit(1); } \
     } while (0)
 
+#define CHECK_ALLOC(ptr) \
+      do { if (!(ptr)) { fprintf(stderr, "Calloc failed at line %d in file: %s\n", __LINE__, __FILE__); exit(1); } } while (0)
+
 IrProgram* ir_program_new(void) {
     IrProgram* p = calloc(1, sizeof(IrProgram));
-    if (!p) {
-        printf("Calloc failed at line %d in file: %s", __LINE__, __FILE__);
-        exit(1);
-    }
+    CHECK_ALLOC(p);
 
     return p;
 }
 
 IrFunc* ir_func_new(IrProgram* p, const char* name, IrType ret_type) {
     IrFunc* f = calloc(1, sizeof(IrFunc));
-    if (!f) {
-        printf("Calloc failed at line %d in file: %s", __LINE__, __FILE__);
-        exit(1);
-    }
+    CHECK_ALLOC(f);
 
     size_t len = strlen(name);
     ALLOCATE_MEMORY_FOR_STRINGS(len, f->name);
     strcpy(f->name, name);
-    f->ret_type = ret_type;
+    f->type = ret_type;
 
     if (!p->head) {
         p->head = f;
@@ -43,10 +40,7 @@ IrFunc* ir_func_new(IrProgram* p, const char* name, IrType ret_type) {
 
 IrBlock* ir_block_new(IrFunc* f, const char* label) {
     IrBlock* b = calloc(1, sizeof(IrBlock));
-    if (!b) {
-        printf("Calloc failed at lined %d in file %s", __LINE__, __FILE__);
-        exit(1);
-    }
+    CHECK_ALLOC(b);
 
     size_t len = strlen(label);
     ALLOCATE_MEMORY_FOR_STRINGS(len, b->label);
@@ -93,18 +87,15 @@ Operand ir_vreg(int vreg_next) {
     return op;
 }
 
-/* Allocates an instruction with its tag, type and dst set, and appends it to b.
- * The caller fills in the union member that matches op. */
-static IrInstr* ir_instr_append(IrBlock* b, IrOp op, IrType type, int dst) {
-    IrInstr* instr = calloc(1, sizeof(IrInstr));
-    if (!instr) {
-        printf("Calloc failed on line: %d in file: %s", __LINE__, __FILE__);
-        exit(1);
-    }
+/* Allocates a whole instruction of size bytes, sets its header (op, type, dest)
+ * and appends it to b. The caller fills in the fields of its own struct. */
+static void* ir_instr_append(IrBlock* b, IrOp op, IrType type, int dest, size_t size) {
+    IrInstr* instr = calloc(1, size);
+    CHECK_ALLOC(instr);
 
     instr->op = op;
     instr->type = type;
-    instr->dst = dst;
+    instr->dest = dest;
 
     if (!b->head) {
         b->head = instr;
@@ -128,11 +119,11 @@ Operand ir_binop(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r) {
         exit(1);
     }
 
-    IrInstr* instr = ir_instr_append(b, op, IR_I32, f->next_vreg++);
-    instr->binop.lhs = l;
-    instr->binop.rhs = r;
+    IrBinopInstr* instr = ir_instr_append(b, op, IR_I32, f->next_vreg++, sizeof *instr);
+    instr->lhs = l;
+    instr->rhs = r;
 
-    return ir_vreg(instr->dst);
+    return ir_vreg(instr->base.dest);
 }
 
 void ir_ret(IrBlock* b, Operand v) {
@@ -143,8 +134,8 @@ void ir_ret(IrBlock* b, Operand v) {
 
     IrType type = v.kind == OPD_NONE ? IR_VOID : IR_I32;
 
-    IrInstr* instr = ir_instr_append(b, IR_RET, type, -1);
-    instr->ret.value = v;
+    IrRetInstr* instr = ir_instr_append(b, IR_RET, type, -1, sizeof *instr);
+    instr->value = v;
 }
 
 /* %vN = alloca i32  -> returns %vN, a pointer to a fresh stack slot */
@@ -154,10 +145,10 @@ Operand ir_alloca(IrFunc* f, IrBlock* b) {
         exit(1);
     }
 
-    IrInstr* instr = ir_instr_append(b, IR_ALLOCA, IR_I32, f->next_vreg++);
-    instr->alloca.type = IR_I32;
+    IrAllocaInstr* instr = ir_instr_append(b, IR_ALLOCA, IR_I32, f->next_vreg++, sizeof *instr);
+    instr->allocated = IR_I32;
 
-    return ir_vreg(instr->dst);
+    return ir_vreg(instr->base.dest);
 }
 
 /* %vN = load i32, ptr addr  -> returns %vN, the value stored at addr */
@@ -172,10 +163,10 @@ Operand ir_load(IrFunc* f, IrBlock* b, Operand addr) {
         exit(1);
     }
 
-    IrInstr* instr = ir_instr_append(b, IR_LOAD, IR_I32, f->next_vreg++);
-    instr->load.addr = addr;
+    IrLoadInstr* instr = ir_instr_append(b, IR_LOAD, IR_I32, f->next_vreg++, sizeof *instr);
+    instr->addr = addr;
 
-    return ir_vreg(instr->dst);
+    return ir_vreg(instr->base.dest);
 }
 
 /* store i32 value, ptr addr  -> no result */
@@ -195,9 +186,9 @@ void ir_store(IrBlock* b, Operand value, Operand addr) {
         exit(1);
     }
 
-    IrInstr* instr = ir_instr_append(b, IR_STORE, IR_I32, -1);
-    instr->store.value = value;
-    instr->store.addr = addr;
+    IrStoreInstr* instr = ir_instr_append(b, IR_STORE, IR_I32, -1, sizeof *instr);
+    instr->value = value;
+    instr->addr = addr;
 }
 
 static const char* ir_op_to_string(IrOp op) {
@@ -244,7 +235,7 @@ void ir_print(const IrProgram* p, FILE* out) {
     if (!p || !out) return;
 
     for (const IrFunc* f = p->head; f; f = f->next) {
-        const char* ret_ty = ir_type_to_string(f->ret_type);
+        const char* ret_ty = ir_type_to_string(f->type);
 
         fprintf(out, "define %s @%s() {\n", ret_ty, f->name);
 
@@ -259,42 +250,52 @@ void ir_print(const IrProgram* p, FILE* out) {
 
                 switch (instr->op) {
                     case IR_ADD: case IR_SUB: case IR_MUL: case IR_SDIV: case IR_SREM:
-                    case IR_AND: case IR_OR:  case IR_XOR: case IR_SHL:  case IR_SHR:
+                    case IR_AND: case IR_OR:  case IR_XOR: case IR_SHL:  case IR_SHR: {
+                        const IrBinopInstr* binop = container_of(instr, IrBinopInstr, base);
                         fprintf(out, "  %%v%d = %s %s ",
-                                instr->dst,
+                                instr->dest,
                                 ir_op_to_string(instr->op),
                                 ty);
-                        ir_print_operand(instr->binop.lhs, out);
+                        ir_print_operand(binop->lhs, out);
                         fprintf(out, ", ");
-                        ir_print_operand(instr->binop.rhs, out);
+                        ir_print_operand(binop->rhs, out);
                         break;
+                    }
 
-                    case IR_RET:
-                        if (instr->ret.value.kind == OPD_NONE) {
+                    case IR_RET: {
+                        const IrRetInstr* ret = container_of(instr, IrRetInstr, base);
+                        if (ret->value.kind == OPD_NONE) {
                             fprintf(out, "  ret void");
                         } else {
                             fprintf(out, "  ret %s ", ty);
-                            ir_print_operand(instr->ret.value, out);
+                            ir_print_operand(ret->value, out);
                         }
                         break;
+                    }
 
-                    case IR_ALLOCA:
+                    case IR_ALLOCA: {
+                        const IrAllocaInstr* slot = container_of(instr, IrAllocaInstr, base);
                         fprintf(out, "  %%v%d = alloca %s",
-                                instr->dst,
-                                ir_type_to_string(instr->alloca.type));
+                                instr->dest,
+                                ir_type_to_string(slot->allocated));
                         break;
+                    }
 
-                    case IR_LOAD:
-                        fprintf(out, "  %%v%d = load %s, ptr ", instr->dst, ty);
-                        ir_print_operand(instr->load.addr, out);
+                    case IR_LOAD: {
+                        const IrLoadInstr* load = container_of(instr, IrLoadInstr, base);
+                        fprintf(out, "  %%v%d = load %s, ptr ", instr->dest, ty);
+                        ir_print_operand(load->addr, out);
                         break;
+                    }
 
-                    case IR_STORE:
+                    case IR_STORE: {
+                        const IrStoreInstr* store = container_of(instr, IrStoreInstr, base);
                         fprintf(out, "  store %s ", ty);
-                        ir_print_operand(instr->store.value, out);
+                        ir_print_operand(store->value, out);
                         fprintf(out, ", ptr ");
-                        ir_print_operand(instr->store.addr, out);
+                        ir_print_operand(store->addr, out);
                         break;
+                    }
                 }
 
                 fprintf(out, "\n");
