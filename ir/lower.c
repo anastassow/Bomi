@@ -365,20 +365,17 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
 
 /* l op r  ->  lower l, lower r, then %vN = op i32 l, r */
 static Operand lower_binop(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_BINOP) {
-        printf("Expected NODE_BINOP\n");
-        exit(1);
-    }
+    const BinaryExpressionNode* binary = AS(node, BinaryExpressionNode, NODE_BINARY_EXPRESSION);
 
-    if (!node->binop.l || !node->binop.r) {
+    if (!binary->left || !binary->right) {
         printf("Binary operation is missing an operand\n");
         exit(1);
     }
 
-    IrOp op = lower_operator(node->binop.op);
+    IrOp op = lower_operator(binary->op);
 
-    Operand l = lower_expr(ctx, node->binop.l);
-    Operand r = lower_expr(ctx, node->binop.r);
+    Operand l = lower_expr(ctx, binary->left);
+    Operand r = lower_expr(ctx, binary->right);
 
     return ir_binop(ctx->current_func, ctx->current_block, op, l, r);
 }
