@@ -270,14 +270,11 @@ static Operand lower_expr(LoweringContext* ctx, const Node* node) {
 
 /* x  ->  %vN = load i32, ptr <slot of x> */
 static Operand lower_var(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_VAR) {
-        printf("Expected NODE_VAR\n");
-        exit(1);
-    }
+    const IdentifierExpressionNode* ie = AS(node, IdentifierExpressionNode, NODE_IDENTIFIER);
 
-    const Symbol* sym = symbol_lookup(ctx, node->var.name);
+    const Symbol* sym = symbol_lookup(ctx, ie->name);
     if (!sym) {
-        printf("Use of undeclared variable '%s'\n", node->var.name);
+        printf("Use of undeclared variable '%s'\n", ie->name);
         exit(1);
     }
 
