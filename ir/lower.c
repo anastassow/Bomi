@@ -16,7 +16,6 @@ static Operand lower_initializer(LoweringContext* ctx, const Node* node);
 static void    lower_statement(LoweringContext* ctx, const Node* node);
 static void    lower_compound(LoweringContext* ctx, const Node* node);
 static void    lower_return(LoweringContext* ctx, const Node* node);
-static void    lower_expr_stmt(LoweringContext* ctx, const Node* node);
 
 /* expressions */
 static Operand lower_expr(LoweringContext* ctx, const Node* node);
@@ -192,19 +191,14 @@ static void lower_statement(LoweringContext* ctx, const Node* node) {
             break;
         }
 
-        case NODE_RETURN: {
+        case NODE_RETURN_STATEMENT: {
             lower_return(ctx, node);
             break;
         }
 
-        case NODE_EXPR_STMT: {
-            lower_expr_stmt(ctx, node);
-            break;
-        }
-
         default:
-            printf("Unsupported statement type: %d\n", node->type);
-            exit(1);
+            (void)lower_expr(ctx, node);
+            break;
     }
 }
 
@@ -224,15 +218,12 @@ static void lower_compound(LoweringContext* ctx, const Node* node) {
  * return;       ->  ret void
  * for now only for int */
 static void lower_return(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_RETURN) {
-        printf("Expected NODE_RETURN\n");
-        exit(1);
-    }
+    const ReturnStatementNode* ret = AS(node, ReturnStatementNode, NODE_RETURN_STATEMENT);
 
     IrFunc* f = ctx->current_func;
 
-    if (!node->ret.expr) {
-        if (f->ret_type != IR_VOID) {
+    if (!ret->value) {
+        if (f->type != IR_VOID) {
             printf("Function '%s' must return a value\n", f->name);
             exit(1);
         }
@@ -241,30 +232,13 @@ static void lower_return(LoweringContext* ctx, const Node* node) {
         return;
     }
 
-    if (f->ret_type == IR_VOID) {
+    if (f->type == IR_VOID) {
         printf("Void function '%s' cannot return a value\n", f->name);
         exit(1);
     }
 
-    Operand value = lower_expr(ctx, node->ret.expr);
+    Operand value = lower_expr(ctx, ret->value);
     ir_ret(ctx->current_block, value);
-}
-
-/* expr;  ->  lower expr for its side effects (e.g. x = x * 3;), drop the result */
-static void lower_expr_stmt(LoweringContext* ctx, const Node* node) {
-    if (!ctx || !ctx->current_func || !ctx->current_block) {
-        printf("Expression statement outside of a function\n");
-        exit(1);
-    }
-
-    if (!node || node->type != NODE_EXPR_STMT) {
-        printf("Expected NODE_EXPR_STMT\n");
-        exit(1);
-    }
-
-    if (!node->expr_stmt.expr) return;
-
-    (void)lower_expr(ctx, node->expr_stmt.expr);
 }
 
 
