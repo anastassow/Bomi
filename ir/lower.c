@@ -382,25 +382,22 @@ static Operand lower_binop(LoweringContext* ctx, const Node* node) {
 
 /* x = v   ->  store i32 v, ptr <slot of x>
  * x op= v ->  %a = load x;  %b = op %a, v;  store %b, ptr <slot of x>
- * assign.op is OP_ASSIGN for "=", or OP_ADD_ASSIGN, OP_SUB_ASSIGN, ... for "+=", "-=", ... */
+ * assign->op is OP_ASSIGN for "=", or OP_ADD_ASSIGN, OP_SUB_ASSIGN, ... for "+=", "-=", ... */
 static Operand lower_assign(LoweringContext* ctx, const Node* node) {
-    if (!node || node->type != NODE_ASSIGN) {
-        printf("Expected NODE_ASSIGN\n");
-        exit(1);
-    }
+    const AssignmentExpressionNode* assign = AS(node, AssignmentExpressionNode, NODE_ASSIGNMENT_EXPRESSION);
 
-    if (!node->assign.value) {
+    if (!assign->value) {
         printf("Assignment is missing a value\n");
         exit(1);
     }
 
     /* where the value goes: the target's slot */
-    Operand addr = lower_lvalue(ctx, node->assign.target);
+    Operand addr = lower_lvalue(ctx, assign->target);
 
-    Operand value = lower_expr(ctx, node->assign.value);
+    Operand value = lower_expr(ctx, assign->value);
 
-    if (node->assign.op != OP_ASSIGN) {
-        IrOp op = lower_operator(compound_to_binary(node->assign.op));
+    if (assign->op != OP_ASSIGN) {
+        IrOp op = lower_operator(compound_to_binary(assign->op));
         Operand current = ir_load(ctx->current_func, ctx->current_block, addr);
         value = ir_binop(ctx->current_func, ctx->current_block, op, current, value);
     }
