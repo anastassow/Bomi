@@ -112,6 +112,10 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
     symbols_free(ctx);
 }
 
+static void    lower_global_declaration(LoweringContext* ctx, const Node* node) {
+
+}
+
 /* int x = init;  ->  %vN = alloca i32
  *                    store i32 <init>, ptr %vN      (only if there is an init) */
 static void lower_declaration(LoweringContext* ctx, const Node* node) {
