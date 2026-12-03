@@ -315,17 +315,14 @@ static Operand lower_lvalue(LoweringContext* ctx, const Node* node) {
 static Operand lower_num(LoweringContext* ctx, const Node* node) {
     (void)ctx;
 
-    if (!node || node->type != NODE_NUM) {
-        printf("Expected NODE_NUM\n");
+    const IntegerConstantNode* c = AS(node, IntegerConstantNode, NODE_INTEGER_CONSTANT);
+
+    if (c->value > INT32_MAX || c->value < INT32_MIN) {
+        printf("Integer constant %ld does not fit in an int\n", c->value);
         exit(1);
     }
 
-    if (node->num.value > INT32_MAX || node->num.value < INT32_MIN) {
-        printf("Integer constant %ld does not fit in an int\n", node->num.value);
-        exit(1);
-    }
-
-    return ir_imm(node->num.value);
+    return ir_imm(c->value);
 }
 
 static Operand lower_unary(LoweringContext* ctx, const Node* node) {
