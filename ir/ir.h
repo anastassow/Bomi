@@ -47,6 +47,7 @@ typedef struct IrFunc {
     IrType          type;
     IrBlock*        head;
     IrBlock*        tail;
+    int             nparams;
     int             next_vreg;
     int             next_label;
     struct IrFunc*  next;
@@ -71,6 +72,7 @@ int ir_block_terminated(const IrBlock* b);
 Operand ir_imm(long value);
 Operand ir_none(void);
 Operand ir_vreg(int vreg_next);
+Operand ir_param(IrFunc* f);
 
 Operand ir_binop(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r);
 void    ir_ret(IrBlock* b, Operand v);

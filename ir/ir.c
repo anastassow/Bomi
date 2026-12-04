@@ -87,6 +87,24 @@ Operand ir_vreg(int vreg_next) {
     return op;
 }
 
+/* The next parameter of f, the value the caller passed: %v0, then %v1, ...
+ * They must come before any instruction, so that parameter I is always %vI. */
+Operand ir_param(IrFunc* f) {
+    if (!f) {
+        printf("Invalid function\n");
+        exit(1);
+    }
+
+    if (f->next_vreg != f->nparams) {
+        printf("ir_param: the parameters of '%s' must come before its first instruction\n", f->name);
+        exit(1);
+    }
+
+    f->nparams++;
+
+    return ir_vreg(f->next_vreg++);
+}
+
 /* Allocates a whole instruction of size bytes, sets its header (op, type, dest)
  * and appends it to b. The caller fills in the fields of its own struct. */
 static void* ir_instr_append(IrBlock* b, IrOp op, IrType type, int dest, size_t size) {
@@ -237,7 +255,14 @@ void ir_print(const IrProgram* p, FILE* out) {
     for (const IrFunc* f = p->head; f; f = f->next) {
         const char* ret_ty = ir_type_to_string(f->type);
 
-        fprintf(out, "define %s @%s() {\n", ret_ty, f->name);
+        fprintf(out, "define %s @%s(", ret_ty, f->name);
+
+        for (int i = 0; i < f->nparams; i++) {
+            if (i > 0) fprintf(out, ", ");
+            fprintf(out, "i32 %%v%d", i);
+        }
+
+        fprintf(out, ") {\n");
 
         for (const IrBlock* b = f->head; b; b = b->next) {
             fprintf(out, "%s:\n", b->label);
