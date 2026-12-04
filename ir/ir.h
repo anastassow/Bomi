@@ -63,45 +63,6 @@ typedef struct { IrInstr base; Operand addr; }         IrLoadInstr;     /* dst =
 typedef struct { IrInstr base; Operand value, addr; }  IrStoreInstr;    /* *addr = value */
 typedef struct { IrInstr base; Operand value; }        IrRetInstr;      /* value, or OPD_NONE */
 
-// typedef struct { Operand lhs, rhs; }       IrBinopData;   /* IR_ADD ... IR_SHR */
-// typedef struct { IrType type; }            IrAllocaData;  /* IR_ALLOCA */
-// typedef struct { Operand addr; }           IrLoadData;    /* IR_LOAD */
-// typedef struct { Operand value, addr; }    IrStoreData;   /* IR_STORE */
-// typedef struct { Operand value; }          IrRetData;     /* IR_RET */
-
-// typedef struct IrInstr {
-//     IrOp            op;        /* tag: which member of the union is valid */
-//     IrType          type;
-//     int             dst;       /* -1 if no result */
-//     struct IrInstr* next;
-//     union {
-//         IrBinopData  binop;
-//         IrAllocaData alloca;
-//         IrLoadData   load;
-//         IrStoreData  store;
-//         IrRetData    ret;
-//     };
-// } IrInstr;
-//
-// typedef struct IrBlock {
-//     char*           label;
-//     IrInstr*        head, *tail;
-//     struct IrBlock* next;
-// } IrBlock;
-//
-// typedef struct IrFunc {
-//     char*           name;
-//     IrType          ret_type;
-//     IrBlock*        head, *tail;
-//     int             next_vreg;
-//     int             next_label;   /* for unique block names */
-//     struct IrFunc*  next;
-// } IrFunc;
-//
-// typedef struct {
-//     IrFunc*         head, *tail;
-// } IrProgram;
-//
 IrProgram* ir_program_new(void);
 IrFunc* ir_func_new(IrProgram* p, const char* name, IrType ret_type);
 IrBlock* ir_block_new(IrFunc* f, const char* label);
