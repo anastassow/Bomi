@@ -4,6 +4,8 @@
 
 #include "select.h"
 
+#include "data_structures/container_of.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,44 +62,54 @@ static void select_block(MFunc* mf, const IrBlock* b) {
 static void select_instr(MBlock* mb, const IrInstr* instr) {
     switch (instr->op) {
         case IR_ADD: case IR_SUB: case IR_MUL: case IR_SDIV:
-        case IR_AND: case IR_OR:  case IR_XOR: case IR_SHL: case IR_SHR:
-            load_into(mb, W9, instr->binop.lhs);
-            load_into(mb, W10, instr->binop.rhs);
+        case IR_AND: case IR_OR:  case IR_XOR: case IR_SHL: case IR_SHR: {
+            const IrBinopInstr* binop = container_of(instr, IrBinopInstr, base);
+            load_into(mb, W9, binop->lhs);
+            load_into(mb, W10, binop->rhs);
             m_append(mb, m_binop(arm_op(instr->op), W9, W9, W10));
-            store_from(mb, W9, instr->dst);
+            store_from(mb, W9, instr->dest);
             break;
+        }
 
         /* ARM has no remainder instruction:  a % b = a - (a / b) * b */
-        case IR_SREM:
-            load_into(mb, W9, instr->binop.lhs);
-            load_into(mb, W10, instr->binop.rhs);
+        case IR_SREM: {
+            const IrBinopInstr* binop = container_of(instr, IrBinopInstr, base);
+            load_into(mb, W9, binop->lhs);
+            load_into(mb, W10, binop->rhs);
             m_append(mb, m_binop(A_SDIV, W11, W9, W10));
             m_append(mb, m_msub(W9, W11, W10, W9));
-            store_from(mb, W9, instr->dst);
+            store_from(mb, W9, instr->dest);
             break;
+        }
 
         /* %vN = alloca reserves memory, but the frame already has slot N for it,
          * so slot N IS the variable and nothing needs to happen at runtime */
         case IR_ALLOCA:
             break;
 
-        case IR_LOAD:
-            m_append(mb, m_ldr(W9, m_slot(instr->load.addr.vreg)));
-            store_from(mb, W9, instr->dst);
+        case IR_LOAD: {
+            const IrLoadInstr* load = container_of(instr, IrLoadInstr, base);
+            m_append(mb, m_ldr(W9, m_slot(load->addr.vreg)));
+            store_from(mb, W9, instr->dest);
             break;
+        }
 
-        case IR_STORE:
-            load_into(mb, W9, instr->store.value);
-            m_append(mb, m_str(W9, m_slot(instr->store.addr.vreg)));
+        case IR_STORE: {
+            const IrStoreInstr* store = container_of(instr, IrStoreInstr, base);
+            load_into(mb, W9, store->value);
+            m_append(mb, m_str(W9, m_slot(store->addr.vreg)));
             break;
+        }
 
-        case IR_RET:
-            if (instr->ret.value.kind != OPD_NONE) {
-                load_into(mb, W0, instr->ret.value);
+        case IR_RET: {
+            const IrRetInstr* ret = container_of(instr, IrRetInstr, base);
+            if (ret->value.kind != OPD_NONE) {
+                load_into(mb, W0, ret->value);
             }
 
             m_append(mb, m_ret());
             break;
+        }
 
         default:
             printf("select: unsupported IR instruction %d\n", instr->op);
