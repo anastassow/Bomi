@@ -556,8 +556,6 @@ int main(int argc, char **argv) {
         int rc = yyparse();
         if (rc != 0) { free_tree(root); return rc; }
 
-	// codegen_x86(p, stdout);
-
 	/* written before lowering, so it is there even when lowering fails */
 	FILE *ast = open_output(ast_path);
 	print_tree(root, ast);
