@@ -55,19 +55,6 @@ typedef enum {
     NODE_BINARY_EXPRESSION, NODE_ASSIGNMENT_EXPRESSION,
 } NodeType;
 
-// typedef struct { long value; }                                                          NumNode; // constNode
-// typedef struct { Op op; Node* l; Node* r; }                                             BinOpNode; // oprerationNode
-// typedef struct { char* name; struct LinkedList* body; TypeKind return_type;}            FuncNode; // int x(int z, int d) { } Decl -> decl func
-// typedef struct { struct LinkedList* program; }                                          ProgramNode; //
-// typedef struct { Node* expr; }                                                          ReturnNode;
-// typedef struct { TypeKind type; char* name; Node* init; }                               DeclNode; // int x; int x = 10;
-// typedef struct { char* name; }                                                          VarNode; // x += 4 -> x = x + 4
-// typedef struct { Op op; Node* target; Node* value; }                                    AssignNode;
-// typedef struct { Node* expr; }                                                          ExprStmtNode;
-// typedef struct { Op op; Node* operand; }                                                UnaryNode;
-
-// new structures that are relevant for the grammar
-
 typedef struct Node{ NodeType type; struct Node* next; } Node;
 
 // declarations
@@ -95,37 +82,6 @@ typedef struct { Node base; long value; }                                       
 typedef struct { Node base; Op op; Node* left; Node* right; }                                       BinaryExpressionNode;
 typedef struct { Node base; Op op; Node* operand; }                                                 UnaryExpressionNode;
 typedef struct { Node base; Op op; Node* target; Node* value; }                                     AssignmentExpressionNode;
-
-// struct Node{
-//     NodeType type;
-//     Node*    next;
-//     union {
-//         NumNode         num;
-//         BinOpNode       binop;
-//         FuncNode        func;
-//         ProgramNode     program;
-//         ReturnNode      ret;
-//         DeclNode        decl;
-//         VarNode         var;
-//         AssignNode      assign;
-//         ExprStmtNode    expr_stmt;
-//         UnaryNode       unary;
-//     };
-// };
-
-// Node* new_num(long value);
-// Node* new_binop(Op op, Node* left, Node* right);
-// Node* new_neg(Node* operand);
-// Node* new_func(char* name, struct LinkedList* body, TypeKind return_type);
-// Node* new_program(struct LinkedList* program);
-// Node* new_return(Node* expr);
-// Node* new_decl(TypeKind type, char* name, Node* init);
-// Node* new_var(char* name);
-// Node* new_assign(Op op, Node* target, Node* value);
-// Node* new_expr_stmt(Node* expr);
-// Node* new_unary(Op op, Node* operand);
-//
-// void list_append(struct LinkedList* dst, struct LinkedList* src);
 
 // declarations
 Node* new_translation_unit(struct LinkedList* declarations);
