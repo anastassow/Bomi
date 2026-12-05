@@ -9,6 +9,7 @@ IS			(u|U|l|L)*
 
 %{
 #include <stdio.h>
+#include <stdlib.h>
 #include "bomi.tab.h"
 
 void count(void);
@@ -18,6 +19,7 @@ int check_type(void);
 
 %%
 "/*"			{ comment(); }
+"//"[^\n]*		{ count(); }
 
 "auto"			{ count(); return(AUTO); }
 "break"			{ count(); return(BREAK); }
@@ -119,20 +121,27 @@ L?\"(\\.|[^\\"])*\"	{ count(); return(STRING_LITERAL); }
 
 void comment(void)
 {
-    char c, c1;
+	char c, c1;
 
-loop:
-	while ((c = input()) != '*' && c != 0)
-		putchar(c);
-
-	if ((c1 = input()) != '/' && c != 0)
+	for (;;)
 	{
+		while ((c = input()) != '*' && c != 0)
+			;
+
+		if (c == 0)
+			break;
+
+		c1 = input();
+		if (c1 == '/')
+			return;
+		if (c1 == 0)
+			break;
+
 		unput(c1);
-		goto loop;
 	}
 
-	if (c != 0)
-		putchar(c1);
+	fprintf(stderr, "error: unterminated comment\n");
+	exit(EXIT_FAILURE);
 }
 
 
