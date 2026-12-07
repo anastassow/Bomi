@@ -8,6 +8,7 @@
 /* declarations (lower_program, the translation unit, is in lower.h) */
 static void    lower_global(LoweringContext* ctx, const Node* node);
 static void    lower_function(LoweringContext* ctx, const Node* node);
+static void    lower_parameters(LoweringContext* ctx, const FunctionDeclaratorNode* fdecl);
 static void    lower_global_declaration(LoweringContext* ctx, const Node* node);
 static void    lower_declaration(LoweringContext* ctx, const Node* node);
 static Operand lower_initializer(LoweringContext* ctx, const Node* node);
@@ -86,11 +87,6 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
     const FunctionDeclaratorNode*   fdecl = AS(unit->declarator, FunctionDeclaratorNode, NODE_FUNCTION_DECLARATOR);
     const IdentifierDeclaratorNode* id    = AS(fdecl->inner, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
 
-    if (has_parameters(fdecl)) {
-        fprintf(stderr, "Function parameters not supported yet: '%s'\n", id->name);
-        exit(EXIT_FAILURE);
-    }
-
     ctx->current_func = ir_func_new(
         ctx->program,
         id->name,
@@ -102,6 +98,10 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
         "entry"
     );
 
+    if (has_parameters(fdecl)) {
+        lower_parameters(ctx, fdecl);
+    }
+
     lower_compound(ctx, unit->body);
 
     if (!ir_block_terminated(ctx->current_block)) {
@@ -110,6 +110,54 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
     }
 
     symbols_free(ctx);
+}
+
+/* int f(int a, int b)  ->  define i32 @f(i32 %v0, i32 %v1)
+ *                          %v2 = alloca i32           a's slot
+ *                          store i32 %v0, ptr %v2
+ *                          %v3 = alloca i32           b's slot
+ *                          store i32 %v1, ptr %v3
+ * Like clang -O0: each parameter gets a slot and is copied into it, so the body
+ * reads and changes a and b exactly like local variables.
+ * Two passes, because ir_param needs every %vI before the first alloca. */
+static void lower_parameters(LoweringContext* ctx, const FunctionDeclaratorNode* fdecl) {
+    IrFunc*  f = ctx->current_func;
+    IrBlock* b = ctx->current_block;
+
+    list_for_each(item, fdecl->parameters) {
+        (void)item;
+        ir_param(f);
+    }
+
+    int i = 0;
+
+    list_for_each(item, fdecl->parameters) {
+        const ParameterDeclarationNode* param = AS(item, ParameterDeclarationNode, NODE_PARAMETER_DECLARATION);
+
+        if (!param->declarator) {
+            printf("Parameter %d of '%s' needs a name\n", i + 1, f->name);
+            exit(1);
+        }
+
+        const IdentifierDeclaratorNode* name = AS(param->declarator, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+
+        // for now only int
+        if (type_from_specifiers(param->specifiers) != IR_I32) {
+            printf("Parameter '%s' of '%s' must be an int\n", name->name, f->name);
+            exit(1);
+        }
+
+        if (symbol_lookup(ctx, name->name)) {
+            printf("Redeclaration of '%s'\n", name->name);
+            exit(1);
+        }
+
+        Operand slot = ir_alloca(f, b);
+        ir_store(b, ir_vreg(i), slot);
+        symbol_add(ctx, name->name, slot);
+
+        i++;
+    }
 }
 
 static void    lower_global_declaration(LoweringContext* ctx, const Node* node) {

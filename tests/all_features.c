@@ -39,6 +39,11 @@ int takes_one(int a);       /* a prototype may have parameters, a definition not
 
 /* ---- functions and return ------------------------------------------------- */
 
+/* returns x + y */
+int add_func(int x, int y) {
+    return x + y;
+}
+
 /* returns 42 */
 int forty_two(void) {
     return 42;

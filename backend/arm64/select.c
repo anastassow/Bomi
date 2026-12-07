@@ -16,8 +16,10 @@
 #define W10  m_reg(10, 0)    /* right operand            */
 #define W11  m_reg(11, 0)    /* quotient for srem        */
 
+#define MAX_REG_PARAMS  8    /* w0 .. w7; more go on the stack, not supported yet */
+
 static void select_func(MProgram* m, const IrFunc* f);
-static void select_block(MFunc* mf, const IrBlock* b);
+static void select_block(MBlock* mb, const IrBlock* b);
 static void select_instr(MBlock* mb, const IrInstr* instr);
 
 static void load_into(MBlock* mb, MOperand reg, Operand o);
@@ -42,18 +44,32 @@ MProgram* select_program(const IrProgram* p) {
 
 /* traversal */
 
-/* slot N = %vN, so the function needs one slot per vreg */
+/* slot N = %vN, so the function needs one slot per vreg.
+ * Parameter I is %vI and arrives in register wI (ARM64 passes the first 8
+ * in w0 .. w7), so the entry block starts by storing each one into slot I. */
 static void select_func(MProgram* m, const IrFunc* f) {
+    if (f->nparams > MAX_REG_PARAMS) {
+        printf("select: '%s' has %d parameters, at most %d are supported\n",
+               f->name, f->nparams, MAX_REG_PARAMS);
+        exit(1);
+    }
+
     MFunc* mf = m_func_new(m, f->name, f->next_vreg);
 
     for (const IrBlock* b = f->head; b; b = b->next) {
-        select_block(mf, b);
+        MBlock* mb = m_block_new(mf, b->label);
+
+        if (b == f->head) {
+            for (int i = 0; i < f->nparams; i++) {
+                store_from(mb, m_reg(i, 0), i);
+            }
+        }
+
+        select_block(mb, b);
     }
 }
 
-static void select_block(MFunc* mf, const IrBlock* b) {
-    MBlock* mb = m_block_new(mf, b->label);
-
+static void select_block(MBlock* mb, const IrBlock* b) {
     for (const IrInstr* instr = b->head; instr; instr = instr->next) {
         select_instr(mb, instr);
     }

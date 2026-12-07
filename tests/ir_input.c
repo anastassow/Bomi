@@ -24,6 +24,10 @@ void nothing();
 
 /* ---- functions and return -------------------------------------------------- */
 
+int add(int x, int y) {
+    return x + y;
+}
+
 /* ret i32 42 */
 int answer(void) {
     return 42;
