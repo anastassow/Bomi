@@ -9,7 +9,7 @@
 #include "data_structures/container_of.h"
 
 /* IR types (kept separate from the AST's TypeKind) */
-typedef enum { IR_VOID, IR_I32 } IrType;
+typedef enum { IR_VOID, IR_I32, IR_I1 } IrType;
 typedef enum { OPD_NONE, OPD_IMM, OPD_VREG } OpdKind;
 
 typedef struct {
@@ -73,6 +73,7 @@ typedef struct { IrInstr base; IrType allocated; }     IrAllocaInstr;   /* a sta
 typedef struct { IrInstr base; Operand addr; }         IrLoadInstr;     /* dst = *addr */
 typedef struct { IrInstr base; Operand value, addr; }  IrStoreInstr;    /* *addr = value */
 typedef struct { IrInstr base; Operand value; }        IrRetInstr;      /* value, or OPD_NONE */
+typedef struct { IrInstr base; Operand value; }        IrCastInstr;
 
 IrProgram* ir_program_new(void);
 IrFunc* ir_func_new(IrProgram* p, const char* name, IrType ret_type);
@@ -89,6 +90,8 @@ void    ir_ret(IrBlock* b, Operand v);
 Operand ir_alloca(IrFunc* f, IrBlock* b);
 Operand ir_load(IrFunc* f, IrBlock* b, Operand addr);
 void    ir_store(IrBlock* b, Operand value, Operand addr);
+Operand ir_icmp(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r);
+Operand ir_zext(IrFunc* f, IrBlock* b, Operand v);
 
 void ir_print(const IrProgram* p, FILE* out);
 

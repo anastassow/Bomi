@@ -209,6 +209,43 @@ void ir_store(IrBlock* b, Operand value, Operand addr) {
     instr->addr = addr;
 }
 
+/* %vN = icmp <cond> i32 l, r  -> returns %vN, an i1: 1 if true, 0 if false */
+Operand ir_icmp(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r) {
+    if (!f || !b) {
+        printf("Invalid function or block\n");
+        exit(1);
+    }
+
+    if (op < IR_ICMP_EQ || op > IR_ICMP_SGE) {
+        printf("ir_icmp: op %d is not a comparison\n", op);
+        exit(1);
+    }
+
+    IrBinopInstr* instr = ir_instr_append(b, op, IR_I1, f->next_vreg++, sizeof *instr);
+    instr->lhs = l;
+    instr->rhs = r;
+
+    return ir_vreg(instr->base.dest);
+}
+
+/* %vN = zext i1 v to i32  -> returns %vN, the int 0 or 1 */
+Operand ir_zext(IrFunc* f, IrBlock* b, Operand v) {
+    if (!f || !b) {
+        printf("Invalid function or block\n");
+        exit(1);
+    }
+
+    if (v.kind != OPD_VREG) {
+        printf("ir_zext: value must be a vreg from ir_icmp\n");
+        exit(1);
+    }
+
+    IrCastInstr* instr = ir_instr_append(b, IR_ZEXT, IR_I32, f->next_vreg++,sizeof *instr);
+    instr->value = v;
+
+    return ir_vreg(instr->base.dest);
+}
+
 static const char* ir_op_to_string(IrOp op) {
     switch (op) {
         case IR_ADD:  return "add";
@@ -222,6 +259,13 @@ static const char* ir_op_to_string(IrOp op) {
         case IR_SHL:  return "shl";
         case IR_SHR:  return "ashr";   /* signed int: arithmetic shift */
         case IR_RET:  return "ret";
+        case IR_ICMP_EQ:  return "icmp eq";
+        case IR_ICMP_NE:  return "icmp ne";
+        case IR_ICMP_SLT: return "icmp slt";
+        case IR_ICMP_SGT: return "icmp sgt";
+        case IR_ICMP_SLE: return "icmp sle";
+        case IR_ICMP_SGE: return "icmp sge";
+        case IR_ZEXT:     return "zext";
         default:      return "unknown";
     }
 }
@@ -230,6 +274,7 @@ static const char* ir_type_to_string(IrType t) {
     switch (t) {
         case IR_VOID: return "void";
         case IR_I32:  return "i32";
+        case IR_I1:   return "i1";
         default:      return "unknown";
     }
 }
@@ -319,6 +364,26 @@ void ir_print(const IrProgram* p, FILE* out) {
                         ir_print_operand(store->value, out);
                         fprintf(out, ", ptr ");
                         ir_print_operand(store->addr, out);
+                        break;
+                    }
+
+                    case IR_ICMP_EQ:  case IR_ICMP_NE:
+                    case IR_ICMP_SLT: case IR_ICMP_SGT:
+                    case IR_ICMP_SLE: case IR_ICMP_SGE: {
+                        const IrBinopInstr* cmp = container_of(instr, IrBinopInstr, base);
+
+                        fprintf(out, "  %%v%d = %s i32 ", instr->dest, ir_op_to_string(instr->op));
+                        ir_print_operand(cmp->lhs, out);
+                        fprintf(out, ", ");
+                        ir_print_operand(cmp->rhs, out);
+                        break;
+                    }
+
+                    case IR_ZEXT: {
+                        const IrCastInstr* zext = container_of(instr, IrCastInstr, base);
+                        fprintf(out, "  %%v%d = zext i1 ", instr->dest);
+                        ir_print_operand(zext->value, out);
+                        fprintf(out, " to %s", ty);
                         break;
                     }
                 }
