@@ -35,15 +35,22 @@ typedef enum {
     A_ADD, A_SUB, A_MUL, A_SDIV, A_MSUB,
     /* bitwise */
     A_AND, A_ORR, A_EOR, A_LSL, A_ASR,
+    /* comparisons: cmp sets the flags, cset reads them */
+    A_CMP, A_CSET,
     /* memory */
     A_LDR, A_STR, A_STP, A_LDP,
     A_RET
 } AOp;
 
+/* what cset (and later b.cond) checks on the flags of the last cmp.
+ * lt gt le ge are the signed ones: C's int is signed, so -1 < 1 */
+typedef enum { COND_EQ, COND_NE, COND_LT, COND_GT, COND_LE, COND_GE } Cond;
+
 typedef struct MInstr {
     AOp             op;
     MOperand        ops[4];     /* msub has 4, the most ( for now for simplicity ) */
     int             nops;
+    Cond            cond;       /* only for cset */
     struct MInstr*  prev;
     struct MInstr*  next;
 } MInstr;
@@ -89,6 +96,11 @@ MInstr*   m_movk (MOperand dst, long imm);      /* high 16 bits, lsl #16     */
  * rhs can be #0 .. 4095 only for add / sub, otherwise a register */
 MInstr*   m_binop(AOp op, MOperand dst, MOperand lhs, MOperand rhs);
 MInstr*   m_msub (MOperand dst, MOperand n, MOperand m, MOperand a);   /* dst = a - n * m */
+
+/* cmp works out lhs - rhs and keeps only the flags (rhs is a register or #0 .. 4095),
+ * then cset dst, cond  sets dst to 1 if cond holds, 0 if not */
+MInstr*   m_cmp  (MOperand lhs, MOperand rhs);
+MInstr*   m_cset (MOperand dst, Cond cond);
 
 /* addr is m_slot(...) or m_mem(...) */
 MInstr*   m_ldr  (MOperand dst, MOperand addr);

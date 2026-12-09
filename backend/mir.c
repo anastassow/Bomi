@@ -233,6 +233,38 @@ MInstr* m_msub(MOperand dst, MOperand n, MOperand m, MOperand a) {
     return m_instr_new(A_MSUB, 4, ops);
 }
 
+MInstr* m_cmp(MOperand lhs, MOperand rhs) {
+    need_reg("m_cmp", lhs);
+
+    if (rhs.kind == MO_IMM) {
+        /* cmp is subs wzr, lhs, rhs: the same #imm as sub */
+        if (rhs.imm < 0 || rhs.imm > 4095) {
+            printf("m_cmp: immediate %ld is not in 0 .. 4095\n", rhs.imm);
+            exit(1);
+        }
+    } else {
+        need_reg("m_cmp", rhs);
+    }
+
+    MOperand ops[] = { lhs, rhs };
+    return m_instr_new(A_CMP, 2, ops);
+}
+
+MInstr* m_cset(MOperand dst, Cond cond) {
+    need_reg("m_cset", dst);
+
+    if (cond < COND_EQ || cond > COND_GE) {
+        printf("m_cset: no condition %d\n", cond);
+        exit(1);
+    }
+
+    MOperand ops[] = { dst };
+    MInstr* instr = m_instr_new(A_CSET, 1, ops);
+    instr->cond = cond;
+
+    return instr;
+}
+
 MInstr* m_ldr(MOperand dst, MOperand addr) {
     need_reg("m_ldr", dst);
     need_addr("m_ldr", addr);
