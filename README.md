@@ -10,4 +10,6 @@ C features are not supported yet. The roadmap is tracked in
 
 ## License
 
-See [LICENSE](LICENSE).
+Copyright (c) 2026 Dimitar Anastasov. All rights reserved. The code may not
+be used, copied, modified or distributed without permission. See
+[LICENSE](LICENSE).
