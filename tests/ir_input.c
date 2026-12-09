@@ -225,7 +225,7 @@ int main(void) {
  *   In the lowering (bomi_ir writes the .ast, then stops):
  *     int counter;               Global variables not supported yet: 'counter'
  *     int add(int a) { ... }     Function parameters not supported yet: 'add'
- *     x < y   x == y   x && y    Unsupported operator: <number>
+ *     x && y   x || y            Unsupported operator: <number>
  *     x, y   (the comma)         Unsupported operator: <number>
  *     int x = {1, 2};            An int initializer needs exactly one item
  *     int x;  { int x; }         Redeclaration of 'x'   (no scopes yet)

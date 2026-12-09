@@ -6,7 +6,7 @@
  * main checks every example against the value C gives it:
  *     bad |= (got) ^ expected;
  * a ^ b is 0 only when a == b, so bad stays 0 while every example is right.
- * (bomi has no if or == yet, so this is how main checks.)
+ * (bomi has no if yet, so this is how main checks.)
  *
  * Each section of main has its own bit in the answer, so a wrong answer
  * says which sections failed:
@@ -291,8 +291,8 @@ int main(void) {
  *
  *   In the lowering:
  *     int add(int a) { ... }     Function parameters not supported yet: 'add'
- *     x < y   x == y   x && y    Unsupported operator: <number>
- *     !x   &x   *p               Unsupported unary operator
+ *     x && y   x || y            Unsupported operator: <number>
+ *     &x   *p                    Unsupported unary operator
  *     int x = {1, 2};            An int initializer needs exactly one item
  *     int x;  { int x; }         Redeclaration of 'x'   (no scopes yet)
  *     return y;   z = 3;         Use of undeclared variable 'y' / 'z'
