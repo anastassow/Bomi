@@ -160,7 +160,7 @@ static void lower_parameters(LoweringContext* ctx, const FunctionDeclaratorNode*
     }
 }
 
-static void    lower_global_declaration(LoweringContext* ctx, const Node* node) {
+static void lower_global_declaration(LoweringContext* ctx, const Node* node) {
 
 }
 
@@ -408,7 +408,12 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
             return (op == OP_PRE_INC || op == OP_PRE_DEC) ? new_v : old_v;
         }
 
-        default:            /* OP_LNOT, OP_ADDR, OP_DEREF, OP_SIZEOF */
+        case OP_LNOT: {
+            Operand v = lower_expr(ctx, unary->operand);
+            return ir_zext(f, b, ir_icmp(f, b, IR_ICMP_EQ, v, ir_imm(0)));
+        }
+
+        default:            /* OP_ADDR, OP_DEREF, OP_SIZEOF */
             printf("Unsupported unary operator: %s\n", op_name(op));
             exit(1);
     }
@@ -429,7 +434,15 @@ static Operand lower_binop(LoweringContext* ctx, const Node* node) {
     Operand l = lower_expr(ctx, binary->left);
     Operand r = lower_expr(ctx, binary->right);
 
-    return ir_binop(ctx->current_func, ctx->current_block, op, l, r);
+    IrFunc*  f = ctx->current_func;
+    IrBlock* b = ctx->current_block;
+
+    if (op >= IR_ICMP_EQ && op <= IR_ICMP_SGE) {
+        Operand cmp = ir_icmp(f, b, op, l, r);
+        return ir_zext(f, b, cmp);
+    }
+
+    return ir_binop(f, b, op, l, r);
 }
 
 /* x = v   ->  store i32 v, ptr <slot of x>
@@ -511,6 +524,13 @@ static IrOp lower_operator(Op op) {
         case OP_BXOR: return IR_XOR;
         case OP_SHL:  return IR_SHL;
         case OP_SHR:  return IR_SHR;
+
+        case OP_LT:   return IR_ICMP_SLT;
+        case OP_GT:   return IR_ICMP_SGT;
+        case OP_LE:   return IR_ICMP_SLE;
+        case OP_GE:   return IR_ICMP_SGE;
+        case OP_EQ:   return IR_ICMP_EQ;
+        case OP_NE:   return IR_ICMP_NE;
 
         default:
             printf("Unsupported operator: %d\n", op);

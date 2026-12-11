@@ -9,7 +9,7 @@
 #include "data_structures/container_of.h"
 
 /* IR types (kept separate from the AST's TypeKind) */
-typedef enum { IR_VOID, IR_I32 } IrType;
+typedef enum { IR_VOID, IR_I32, IR_I1 } IrType;
 typedef enum { OPD_NONE, OPD_IMM, OPD_VREG } OpdKind;
 
 typedef struct {
@@ -22,6 +22,16 @@ typedef enum {
     IR_ADD, IR_SUB, IR_MUL, IR_SDIV, IR_SREM,
     /* bitwise:     dst = a op b */
     IR_AND, IR_OR, IR_XOR, IR_SHL, IR_SHR,
+    /* comparisons: dst = a op b, an i1: 1 if true, 0 if false.
+     * They print as LLVM's icmp. The s means signed: C's int is signed, so -1 < 1 */
+    IR_ICMP_EQ,      /* a == b    icmp eq  */
+    IR_ICMP_NE,      /* a != b    icmp ne  */
+    IR_ICMP_SLT,     /* a <  b    icmp slt */
+    IR_ICMP_SGT,     /* a >  b    icmp sgt */
+    IR_ICMP_SLE,     /* a <= b    icmp sle */
+    IR_ICMP_SGE,     /* a >= b    icmp sge */
+    /* conversion: an i1 from a comparison becomes the int 0 or 1 that C wants */
+    IR_ZEXT,         /* dst = zext i1 a to i32   (zero-extend: the new bits are 0) */
     /* terminators: end a block, no dst */
     IR_RET,          /* ret value    (value may be OPD_NONE) */
     /* memory */
@@ -63,6 +73,7 @@ typedef struct { IrInstr base; IrType allocated; }     IrAllocaInstr;   /* a sta
 typedef struct { IrInstr base; Operand addr; }         IrLoadInstr;     /* dst = *addr */
 typedef struct { IrInstr base; Operand value, addr; }  IrStoreInstr;    /* *addr = value */
 typedef struct { IrInstr base; Operand value; }        IrRetInstr;      /* value, or OPD_NONE */
+typedef struct { IrInstr base; Operand value; }        IrCastInstr;
 
 IrProgram* ir_program_new(void);
 IrFunc* ir_func_new(IrProgram* p, const char* name, IrType ret_type);
@@ -79,6 +90,8 @@ void    ir_ret(IrBlock* b, Operand v);
 Operand ir_alloca(IrFunc* f, IrBlock* b);
 Operand ir_load(IrFunc* f, IrBlock* b, Operand addr);
 void    ir_store(IrBlock* b, Operand value, Operand addr);
+Operand ir_icmp(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r);
+Operand ir_zext(IrFunc* f, IrBlock* b, Operand v);
 
 void ir_print(const IrProgram* p, FILE* out);
 

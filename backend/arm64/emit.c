@@ -10,8 +10,14 @@ static const char* const AOP_NAMES[] = {
     [A_MOV]  = "mov",  [A_MOVZ] = "movz", [A_MOVK] = "movk",
     [A_ADD]  = "add",  [A_SUB]  = "sub",  [A_MUL]  = "mul",  [A_SDIV] = "sdiv", [A_MSUB] = "msub",
     [A_AND]  = "and",  [A_ORR]  = "orr",  [A_EOR]  = "eor",  [A_LSL]  = "lsl",  [A_ASR]  = "asr",
+    [A_CMP]  = "cmp",  [A_CSET] = "cset",
     [A_LDR]  = "ldr",  [A_STR]  = "str",  [A_STP]  = "stp",  [A_LDP]  = "ldp",
     [A_RET]  = "ret",
+};
+
+static const char* const COND_NAMES[] = {
+    [COND_EQ] = "eq", [COND_NE] = "ne",
+    [COND_LT] = "lt", [COND_GT] = "gt", [COND_LE] = "le", [COND_GE] = "ge",
 };
 
 static void m_print_func(const MFunc* f, FILE* out);
@@ -69,6 +75,9 @@ static void m_print_instr(const MInstr* instr, FILE* out) {
 
     /* movk always fills the high half */
     if (instr->op == A_MOVK) fprintf(out, ", lsl #16");
+
+    /* cset w9, lt */
+    if (instr->op == A_CSET) fprintf(out, ", %s", COND_NAMES[instr->cond]);
 
     fprintf(out, "\n");
 }

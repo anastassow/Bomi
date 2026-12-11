@@ -25,6 +25,7 @@ static void select_instr(MBlock* mb, const IrInstr* instr);
 static void load_into(MBlock* mb, MOperand reg, Operand o);
 static void store_from(MBlock* mb, MOperand reg, int vreg);
 static AOp  arm_op(IrOp op);
+static Cond arm_cond(IrOp op);
 
 
 MProgram* select_program(const IrProgram* p) {
@@ -94,6 +95,34 @@ static void select_instr(MBlock* mb, const IrInstr* instr) {
             load_into(mb, W10, binop->rhs);
             m_append(mb, m_binop(A_SDIV, W11, W9, W10));
             m_append(mb, m_msub(W9, W11, W10, W9));
+            store_from(mb, W9, instr->dest);
+            break;
+        }
+
+        /* %vN = icmp slt a, b   ->   cmp w9, w10;  cset w9, lt
+         * a constant 0 .. 4095 on the right fits in the cmp itself: cmp w9, #0 */
+        case IR_ICMP_EQ:  case IR_ICMP_NE:
+        case IR_ICMP_SLT: case IR_ICMP_SGT: case IR_ICMP_SLE: case IR_ICMP_SGE: {
+            const IrBinopInstr* icmp = container_of(instr, IrBinopInstr, base);
+            load_into(mb, W9, icmp->lhs);
+
+            if (icmp->rhs.kind == OPD_IMM && icmp->rhs.imm >= 0 && icmp->rhs.imm <= 4095) {
+                m_append(mb, m_cmp(W9, m_imm(icmp->rhs.imm)));
+            } else {
+                load_into(mb, W10, icmp->rhs);
+                m_append(mb, m_cmp(W9, W10));
+            }
+
+            m_append(mb, m_cset(W9, arm_cond(instr->op)));
+            store_from(mb, W9, instr->dest);
+            break;
+        }
+
+        /* cset already wrote the whole register as 0 or 1, so the i1's slot
+         * holds the int too: zext is just a copy to the new slot */
+        case IR_ZEXT: {
+            const IrCastInstr* zext = container_of(instr, IrCastInstr, base);
+            load_into(mb, W9, zext->value);
             store_from(mb, W9, instr->dest);
             break;
         }
@@ -179,6 +208,21 @@ static AOp arm_op(IrOp op) {
 
         default:
             printf("select: IR op %d is not a binop\n", op);
+            exit(1);
+    }
+}
+
+static Cond arm_cond(IrOp op) {
+    switch (op) {
+        case IR_ICMP_EQ:  return COND_EQ;
+        case IR_ICMP_NE:  return COND_NE;
+        case IR_ICMP_SLT: return COND_LT;
+        case IR_ICMP_SGT: return COND_GT;
+        case IR_ICMP_SLE: return COND_LE;
+        case IR_ICMP_SGE: return COND_GE;
+
+        default:
+            printf("select: IR op %d is not a comparison\n", op);
             exit(1);
     }
 }
