@@ -137,6 +137,15 @@ Node* new_return_statement(Node* value) {
     return &n->base;
 }
 
+Node* new_if_statement(Node* expression, Node* statement, Node* else_statement) {
+    IfStatementNode* n = new_node(NODE_IF_STATEMENT, sizeof *n);
+    n->expression     = expression;
+    n->statement      = statement;
+    n->else_statement = else_statement;
+
+    return &n->base;
+}
+
 /* expressions */
 
 Node* new_identifier_expression(char* name) {
@@ -253,6 +262,15 @@ void free_tree(Node* node) {
             free_tree(n->value);
             break;
         }
+
+        case NODE_IF_STATEMENT: {
+            IfStatementNode* n = container_of(node, IfStatementNode, base);
+            free_tree(n->expression);
+            free_tree(n->statement);
+            free_tree(n->else_statement);
+            break;
+        }
+
     }
 
     free(node);
@@ -396,6 +414,16 @@ static void print_rec(const Node* node, const char* label, const char* prefix, i
             children[count++] = (Child){ "value", n->value, NULL };
             break;
         }
+
+        case NODE_IF_STATEMENT: {
+            const IfStatementNode* n = container_of(node, IfStatementNode, base);
+            fprintf(out, "IfStatement\n");
+            children[count++] = (Child){ "expression",     n->expression,NULL };
+            children[count++] = (Child){ "statement",      n->statement,NULL };
+            children[count++] = (Child){ "else_statement", n->else_statement,NULL };
+            break;
+        }
+
     }
 
     char child[256];

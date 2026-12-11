@@ -455,8 +455,8 @@ expression_statement
 	;
 
 selection_statement
-	: IF '(' expression ')' statement			{ free_tree($3); free_tree($5); $$ = NULL; NOT_SUPPORTED("if"); }
-	| IF '(' expression ')' statement ELSE statement	{ free_tree($3); free_tree($5); free_tree($7); $$ = NULL; NOT_SUPPORTED("if"); }
+	: IF '(' expression ')' statement			{ $$ = new_if_statement($3, $5, NULL); }
+	| IF '(' expression ')' statement ELSE statement	{ $$ = new_if_statement($3, $5, $7); }
 	| SWITCH '(' expression ')' statement			{ free_tree($3); free_tree($5); $$ = NULL; NOT_SUPPORTED("switch"); }
 	;
 
