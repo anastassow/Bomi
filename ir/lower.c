@@ -17,6 +17,8 @@ static Operand lower_initializer(LoweringContext* ctx, const Node* node);
 static void    lower_statement(LoweringContext* ctx, const Node* node);
 static void    lower_compound(LoweringContext* ctx, const Node* node);
 static void    lower_return(LoweringContext* ctx, const Node* node);
+static void    lower_if(LoweringContext* ctx, const Node* node);
+static void    lower_cond(LoweringContext* ctx, const Node* e, IrBlock* t, IrBlock* f);
 
 /* expressions */
 static Operand lower_expr(LoweringContext* ctx, const Node* node);
@@ -33,6 +35,7 @@ static IrType  type_from_specifiers(const LinkedList* specifiers);
 static int     has_parameters(const FunctionDeclaratorNode* fdecl);
 static IrOp    lower_operator(Op op);
 static Op      compound_to_binary(Op op);
+static IrBlock* new_block(IrFunc* f, const char* prefix, int n);
 
 /* symbol table (locals of the current function) */
 static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name);
@@ -230,6 +233,7 @@ static Operand lower_initializer(LoweringContext* ctx, const Node* node) {
 /* statements implementation */
 
 static void lower_statement(LoweringContext* ctx, const Node* node) {
+    if (!node) return;   /* the empty statement ;  as in  if (x) ; */
 
     switch (node->type) {
 
@@ -245,6 +249,11 @@ static void lower_statement(LoweringContext* ctx, const Node* node) {
 
         case NODE_RETURN_STATEMENT: {
             lower_return(ctx, node);
+            break;
+        }
+
+        case NODE_IF_STATEMENT: {
+            lower_if(ctx, node);
             break;
         }
 
@@ -291,6 +300,62 @@ static void lower_return(LoweringContext* ctx, const Node* node) {
 
     Operand value = lower_expr(ctx, ret->value);
     ir_ret(ctx->current_block, value);
+}
+
+/* if (c) A          ->  br i1 c, label %if.thenN, label %if.endN
+ *                       if.thenN:  A   br label %if.endN
+ *                       if.endN:   the code after the if
+ *
+ * if (c) A else B   ->  br i1 c, label %if.thenN, label %if.elseN
+ *                       if.thenN:  A   br label %if.endN
+ *                       if.elseN:  B   br label %if.endN
+ *                       if.endN:   the code after the if
+ *
+ * All blocks of one if share the number N. A and B get no br when they
+ * already end in a terminator (a return). if.end is left open: the code
+ * after the if fills it, and whoever comes last closes it. */
+static void lower_if(LoweringContext* ctx, const Node* node) {
+    const IfStatementNode* s = AS(node, IfStatementNode, NODE_IF_STATEMENT);
+
+    IrFunc* f = ctx->current_func;
+    int n = f->next_label++;
+
+    IrBlock* then_b = new_block(f, "if.then", n);
+    IrBlock* else_b = s->else_statement ? new_block(f, "if.else", n) : NULL;
+    IrBlock* end_b  = new_block(f, "if.end", n);
+
+    lower_cond(ctx, s->expression, then_b, else_b ? else_b : end_b);
+
+    ctx->current_block = then_b;
+    lower_statement(ctx, s->statement);
+    if (!ir_block_terminated(ctx->current_block)) {
+        ir_br(ctx->current_block, end_b);
+    }
+
+    if (else_b) {
+        ctx->current_block = else_b;
+        lower_statement(ctx, s->else_statement);
+        if (!ir_block_terminated(ctx->current_block)) {
+            ir_br(ctx->current_block, end_b);
+        }
+    }
+
+    ctx->current_block = end_b;
+}
+
+/* Jumps to t if e is true (not 0), to f if it is 0:
+ *   %c = icmp ne i32 <e>, 0
+ *   br i1 %c, label %t, label %f
+ * For now every condition is lowered as a value and compared with 0;
+ * &&, || and ! get their own cases here later. */
+static void lower_cond(LoweringContext* ctx, const Node* e, IrBlock* t, IrBlock* f) {
+    Operand v = lower_expr(ctx, e);
+
+    /* read the block after lower_expr: it may end in another block */
+    IrBlock* b = ctx->current_block;
+
+    Operand c = ir_icmp(ctx->current_func, b, IR_ICMP_NE, v, ir_imm(0));
+    ir_condbr(b, c, t, f);
 }
 
 
@@ -556,6 +621,14 @@ static Op compound_to_binary(Op op) {
             printf("Not a compound assignment operator: %d\n", op);
             exit(1);
     }
+}
+
+/* "if.then", 3  ->  a new block if.then3 at the end of f */
+static IrBlock* new_block(IrFunc* f, const char* prefix, int n) {
+    char label[32];
+    snprintf(label, sizeof label, "%s%d", prefix, n);
+
+    return ir_block_new(f, label);
 }
 
 
