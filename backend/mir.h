@@ -7,7 +7,7 @@
 
 enum { REG_SP = 31 };   /* 0 .. 30 are w0..w30 / x0..x30 */
 
-typedef enum { MO_REG, MO_IMM, MO_SLOT, MO_MEM } MOpKind;
+typedef enum { MO_REG, MO_IMM, MO_SLOT, MO_MEM, MO_LABEL } MOpKind;
 
 typedef enum {
     MEM_OFF,        /* [sp, #off]                       */
@@ -25,6 +25,7 @@ typedef struct {
         long     imm;
         int      slot;  /* [slot N], frame layout turns it into a mem */
         MMemData mem;
+        const char* label;
     };
 } MOperand;
 
@@ -37,9 +38,11 @@ typedef enum {
     A_AND, A_ORR, A_EOR, A_LSL, A_ASR,
     /* comparisons: cmp sets the flags, cset reads them */
     A_CMP, A_CSET,
+    /* branch */
+    A_B, A_CBNZ,
     /* memory */
     A_LDR, A_STR, A_STP, A_LDP,
-    A_RET
+    A_RET,
 } AOp;
 
 /* what cset (and later b.cond) checks on the flags of the last cmp.
@@ -85,6 +88,7 @@ MOperand  m_reg(int num, int is64);    /* m_reg(9, 0) = w9,  m_reg(REG_SP, 1) = 
 MOperand  m_imm(long value);
 MOperand  m_slot(int n);
 MOperand  m_mem(int off, MemMode mode);
+MOperand  m_label(const char* label);  /* the target of b / cbnz */
 
 /* instructions: these only make one, m_append / m_insert_before put it in a block */
 
@@ -109,8 +113,10 @@ MInstr*   m_stp  (MOperand r1, MOperand r2, MOperand addr);
 MInstr*   m_ldp  (MOperand r1, MOperand r2, MOperand addr);
 MInstr*   m_ret  (void);
 
-/* placing */
+MInstr* m_br    (const char* target);
+MInstr* m_cbnz  (MOperand reg, const char* target);
 
+/* placing */
 MInstr*   m_append(MBlock* b, MInstr* instr);
 MInstr*   m_insert_before(MBlock* b, MInstr* pos, MInstr* instr);  /* pos NULL = append */
 
