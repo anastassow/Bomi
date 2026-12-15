@@ -19,6 +19,7 @@ static void    lower_compound(LoweringContext* ctx, const Node* node);
 static void    lower_return(LoweringContext* ctx, const Node* node);
 static void    lower_if(LoweringContext* ctx, const Node* node);
 static void    lower_cond(LoweringContext* ctx, const Node* e, IrBlock* t, IrBlock* f);
+static void    lower_while(LoweringContext* ctx, const Node* node);
 
 /* expressions */
 static Operand lower_expr(LoweringContext* ctx, const Node* node);
@@ -257,6 +258,11 @@ static void lower_statement(LoweringContext* ctx, const Node* node) {
             break;
         }
 
+        case NODE_WHILE_STATEMENT: {
+            lower_while(ctx, node);
+            break;
+        }
+
         default:
             (void)lower_expr(ctx, node);
             break;
@@ -358,6 +364,36 @@ static void lower_cond(LoweringContext* ctx, const Node* e, IrBlock* t, IrBlock*
     ir_condbr(b, c, t, f);
 }
 
+/* while (c) A   ->  br label %while.condN
+ *                   while.condN:  br i1 c, label %while.bodyN, label %while.endN
+ *                   while.bodyN:  A   br label %while.condN
+ *                   while.endN:   the code after the loop
+ *
+ * The condition gets its own block so the jump back runs only the check,
+ * not the code before the loop. */
+static void lower_while(LoweringContext* ctx, const Node* node) {
+    const WhileStatementNode* s = AS(node, WhileStatementNode, NODE_WHILE_STATEMENT);
+
+    IrFunc* f = ctx->current_func;
+    int n = f->next_label++;
+
+    IrBlock* cond_b = new_block(f, "while.cond", n);
+    IrBlock* body_b = new_block(f, "while.body", n);
+    IrBlock* end_b  = new_block(f, "while.end", n);
+
+    ir_br(ctx->current_block, cond_b);
+
+    ctx->current_block = cond_b;
+    lower_cond(ctx, s->expression, body_b, end_b);
+
+    ctx->current_block = body_b;
+    lower_statement(ctx, s->statement);
+    if (!ir_block_terminated(ctx->current_block)) {
+        ir_br(ctx->current_block, cond_b);
+    }
+
+    ctx->current_block = end_b;
+}
 
 /* expressions implementation */
 
