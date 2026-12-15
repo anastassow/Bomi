@@ -146,6 +146,14 @@ Node* new_if_statement(Node* expression, Node* statement, Node* else_statement) 
     return &n->base;
 }
 
+Node* new_while_statement(Node* expression, Node* statement) {
+    WhileStatementNode* n = new_node(NODE_WHILE_STATEMENT, sizeof *n);
+    n->expression = expression;
+    n->statement  = statement;
+
+    return &n->base;
+}
+
 /* expressions */
 
 Node* new_identifier_expression(char* name) {
@@ -268,6 +276,13 @@ void free_tree(Node* node) {
             free_tree(n->expression);
             free_tree(n->statement);
             free_tree(n->else_statement);
+            break;
+        }
+
+        case NODE_WHILE_STATEMENT: {
+            WhileStatementNode* n = container_of(node, WhileStatementNode, base);
+            free_tree(n->expression);
+            free_tree(n->statement);
             break;
         }
 
@@ -421,6 +436,14 @@ static void print_rec(const Node* node, const char* label, const char* prefix, i
             children[count++] = (Child){ "expression",     n->expression,NULL };
             children[count++] = (Child){ "statement",      n->statement,NULL };
             children[count++] = (Child){ "else_statement", n->else_statement,NULL };
+            break;
+        }
+
+        case NODE_WHILE_STATEMENT: {
+            const WhileStatementNode* n = container_of(node, WhileStatementNode, base);
+            fprintf(out, "WhileStatement\n");
+            children[count++] = (Child){ "expression", n->expression, NULL };
+            children[count++] = (Child){ "statement",  n->statement,  NULL };
             break;
         }
 
