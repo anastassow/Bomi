@@ -49,7 +49,7 @@ typedef enum {
     // declarators
     NODE_IDENTIFIER_DECLARATOR, NODE_FUNCTION_DECLARATOR,
     // statements
-    NODE_COMPOUND_STATEMENT, NODE_RETURN_STATEMENT, NODE_IF_STATEMENT, NODE_WHILE_STATEMENT,
+    NODE_COMPOUND_STATEMENT, NODE_RETURN_STATEMENT, NODE_IF_STATEMENT, NODE_WHILE_STATEMENT, NODE_FOR_STATEMENT,
     // expressions
     NODE_IDENTIFIER, NODE_INTEGER_CONSTANT, NODE_UNARY_EXPRESSION,
     NODE_BINARY_EXPRESSION, NODE_ASSIGNMENT_EXPRESSION,
@@ -69,14 +69,16 @@ typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; }  
 typedef struct { Node base; TypeKeyword keyword; }                                                  TypeSpecifierNode;
 
 // declarators
-typedef struct { Node base; char* name; }                                                           IdentifierDeclaratorNode;
-typedef struct { Node base;  struct LinkedList* parameters; Node* inner; }                          FunctionDeclaratorNode;
+typedef struct { Node base; char* name; }                                   IdentifierDeclaratorNode;
+typedef struct { Node base; struct LinkedList* parameters; Node* inner; }   FunctionDeclaratorNode;
 
 // statements
-typedef struct { Node base; struct LinkedList* items; }                                             CompoundStatementNode;
-typedef struct { Node base; Node* value; }                                                          ReturnStatementNode;
-typedef struct { Node base; Node* expression; Node* statement; Node* else_statement; }              IfStatementNode;
-typedef struct { Node base; Node* expression; Node* statement; }                                     WhileStatementNode;
+typedef struct { Node base; struct LinkedList* items; }                                     CompoundStatementNode;
+typedef struct { Node base; Node* value; }                                                  ReturnStatementNode;
+typedef struct { Node base; Node* expression; Node* statement; Node* else_statement; }      IfStatementNode;
+typedef struct { Node base; Node* expression; Node* statement; }                            WhileStatementNode;
+typedef struct { Node base; Node* expression_statement_1; Node* expression_statement_2;
+                Node* expression; Node* statement;}                                         ForStatementNode;
 
 // expressions
 typedef struct { Node base; char* name; }                                                           IdentifierExpressionNode;
@@ -105,6 +107,7 @@ Node* new_compound_statement(struct LinkedList* items);
 Node* new_return_statement(Node* value);
 Node* new_if_statement(Node* expression, Node* statement, Node* else_statement);
 Node* new_while_statement(Node* expression, Node* statement);
+Node* new_for_statement(Node* expression_statement_1, Node* expression_statement_2, Node* expression, Node* statement);
 
 // expressions
 Node* new_identifier_expression(char* name);

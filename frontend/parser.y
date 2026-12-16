@@ -463,8 +463,8 @@ selection_statement
 iteration_statement
 	: WHILE '(' expression ')' statement						{ $$ = new_while_statement($3, $5); }
 	| DO statement WHILE '(' expression ')' ';'					{ free_tree($2); free_tree($5); $$ = NULL; NOT_SUPPORTED("do-while"); }
-	| FOR '(' expression_statement expression_statement ')' statement		{ free_tree($3); free_tree($4); free_tree($6); $$ = NULL; NOT_SUPPORTED("for"); }
-	| FOR '(' expression_statement expression_statement expression ')' statement	{ free_tree($3); free_tree($4); free_tree($5); free_tree($7); $$ = NULL; NOT_SUPPORTED("for"); }
+	| FOR '(' expression_statement expression_statement ')' statement		{ $$ = new_for_statement($3, $4, NULL, $6); }
+	| FOR '(' expression_statement expression_statement expression ')' statement	{ $$ = new_for_statement($3, $4, $5, $7); }
 	;
 
 jump_statement

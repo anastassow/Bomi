@@ -196,6 +196,16 @@ Node* new_assignment_expression(Op op, Node* target, Node* value) {
     return &n->base;
 }
 
+Node* new_for_statement(Node* expression_statement_1, Node* expression_statement_2, Node* expression, Node* statement) {
+    ForStatementNode* n = new_node(NODE_FOR_STATEMENT, sizeof *n);
+    n->expression_statement_1 = expression_statement_1;
+    n->expression_statement_2 = expression_statement_2;
+    n->expression = expression;
+    n->statement = statement;
+
+    return &n->base;
+}
+
 /* Function for cleaning memory: frees one node and everything below it, never the nodes after it (next) */
 
 void free_tree(Node* node) {
@@ -281,6 +291,15 @@ void free_tree(Node* node) {
 
         case NODE_WHILE_STATEMENT: {
             WhileStatementNode* n = container_of(node, WhileStatementNode, base);
+            free_tree(n->expression);
+            free_tree(n->statement);
+            break;
+        }
+
+        case NODE_FOR_STATEMENT: {
+            ForStatementNode* n = container_of(node, ForStatementNode, base);
+            free_tree(n->expression_statement_1);
+            free_tree(n->expression_statement_2);
             free_tree(n->expression);
             free_tree(n->statement);
             break;
@@ -444,6 +463,16 @@ static void print_rec(const Node* node, const char* label, const char* prefix, i
             fprintf(out, "WhileStatement\n");
             children[count++] = (Child){ "expression", n->expression, NULL };
             children[count++] = (Child){ "statement",  n->statement,  NULL };
+            break;
+        }
+
+        case NODE_FOR_STATEMENT: {
+            const ForStatementNode* n = container_of(node, ForStatementNode, base);
+            fprintf(out, "ForStatement\n");
+            children[count++] = (Child){ "expression_statement_1", n->expression_statement_1, NULL };
+            children[count++] = (Child){ "expression_statement_2", n->expression_statement_2, NULL };
+            children[count++] = (Child){ "expression",             n->expression,             NULL };
+            children[count++] = (Child){ "statement",              n->statement,              NULL };
             break;
         }
 
