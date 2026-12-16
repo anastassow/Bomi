@@ -20,6 +20,7 @@ static void    lower_return(LoweringContext* ctx, const Node* node);
 static void    lower_if(LoweringContext* ctx, const Node* node);
 static void    lower_cond(LoweringContext* ctx, const Node* e, IrBlock* t, IrBlock* f);
 static void    lower_while(LoweringContext* ctx, const Node* node);
+static void    lower_for(LoweringContext* ctx, const Node* node);
 
 /* expressions */
 static Operand lower_expr(LoweringContext* ctx, const Node* node);
@@ -263,6 +264,11 @@ static void lower_statement(LoweringContext* ctx, const Node* node) {
             break;
         }
 
+        case NODE_FOR_STATEMENT: {
+            lower_for(ctx, node);
+            break;
+        }
+
         default:
             (void)lower_expr(ctx, node);
             break;
@@ -391,6 +397,51 @@ static void lower_while(LoweringContext* ctx, const Node* node) {
     if (!ir_block_terminated(ctx->current_block)) {
         ir_br(ctx->current_block, cond_b);
     }
+
+    ctx->current_block = end_b;
+}
+
+/* for (init; c; step) A  ->  init
+ *                            br label %for.condN
+ *                            for.condN:  br i1 c, label %for.bodyN, label %for.endN
+ *                            for.bodyN:  A      br label %for.incN
+ *                            for.incN:   step   br label %for.condN
+ *                            for.endN:   the code after the loop
+ *
+ * init, c and step can each be left out. No c means always true:
+ * for.cond is then just  br label %for.bodyN,  so for (;;) never reaches for.end.
+ * step gets its own block so that continue can jump there later. */
+static void lower_for(LoweringContext* ctx, const Node* node) {
+    const ForStatementNode* s = AS(node, ForStatementNode, NODE_FOR_STATEMENT);
+
+    IrFunc* f = ctx->current_func;
+    int n = f->next_label++;
+
+    IrBlock* cond_b = new_block(f, "for.cond", n);
+    IrBlock* body_b = new_block(f, "for.body", n);
+    IrBlock* inc_b  = new_block(f, "for.inc", n);
+    IrBlock* end_b  = new_block(f, "for.end", n);
+
+    /* init runs once, in the block before the loop */
+    lower_statement(ctx, s->expression_statement_1);
+    ir_br(ctx->current_block, cond_b);
+
+    ctx->current_block = cond_b;
+    if (s->expression_statement_2) {
+        lower_cond(ctx, s->expression_statement_2, body_b, end_b);
+    } else {
+        ir_br(cond_b, body_b);
+    }
+
+    ctx->current_block = body_b;
+    lower_statement(ctx, s->statement);
+    if (!ir_block_terminated(ctx->current_block)) {
+        ir_br(ctx->current_block, inc_b);
+    }
+
+    ctx->current_block = inc_b;
+    lower_statement(ctx, s->expression);
+    ir_br(ctx->current_block, cond_b);
 
     ctx->current_block = end_b;
 }
