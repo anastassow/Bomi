@@ -5,18 +5,32 @@ What works only in part, and what is missing.
 Delete a section when it is done.
 
 
-UNARY OPERATORS
-  done      - + ~ ++ -- (prefix and postfix): parser, AST, IR, ARM64
-  missing   ! & *  parse, but lowering stops: "Unsupported unary operator"
+CONTROL FLOW
+  done      if, if-else, else if, while, for (any part of for can be left out)
+  missing   && ||       lowering stops: "Unsupported operator: 16" / "17"
+            break  continue  do-while  switch  goto
+                        the parser stops: "break not supported yet" (and so on)
 
-    !x    needs comparisons      icmp eq x, 0  then  zext    (ARM64: cmp, cset)
+
+UNARY OPERATORS
+  done      - + ~ ! ++ -- (prefix and postfix): parser, AST, IR, ARM64
+  missing   & *  parse, but lowering stops: "Unsupported unary operator"
+
     &x    needs pointer types    the result is x's slot (its alloca), no instruction
     *p    needs pointer types    load from (or store to) the address in p
 
   later     ++ and -- on a pointer move one element (getelementptr), not 1
-  known     -2147483648 fails: the lexer reads 2147483648 first, which is too big
 
-  Order: comparisons (with !), then types and the analysis pass, then & and *.
+
+OTHER OPERATORS
+  The comma operator parses, but lowering stops: "Unsupported operator: 29".
+  ?: stops in the parser: "the ?: operator not supported yet".
+
+
+FUNCTIONS
+  done      int and void functions, return, implicit int, parameters
+  missing   calls: "function calls not supported yet"
+            more than 8 parameters (w0 .. w7): "at most 8 are supported"
 
 
 SIZEOF AND CASTS
@@ -24,30 +38,32 @@ SIZEOF AND CASTS
   Need real types first.
 
 
-POINTER AND ARRAY DECLARATIONS
-  int *p;  int a[3];  become plain  int p;  int a;  (the * and [3] are lost)
+TYPES
+  Only int and void. char, short, long, float, double, signed, unsigned,
+  pointers, arrays, struct, union, enum, typedef, static, const ... stop in
+  the parser with "... not supported yet".
 
 
 DECLARATIONS
-  One variable per declaration: int x, y; is an error.
   Declarations must come before statements in a block (C89).
-  Global variables and prototypes are dropped.
-  Types other than int crash.
-
-
-FUNCTIONS
-  Parameters are not kept: using one gives "Use of undeclared variable".
-  A call becomes just the name: f() is var f.
-  void is never set: the function comes out as int.
-  A function with no return type disappears.
+  No scopes yet: a name declared again in an inner block is a
+  "Redeclaration", where C allows it.
+  Global variables and prototypes are dropped: using a global gives
+  "Use of undeclared variable".
 
 
 CONSTANTS
   010 is read as 10 (should be 8).
   'a' and 2.5 get the last value the lexer read.
+  -2147483648 fails: the lexer reads 2147483648 first, which is too big.
 
 
 COMMENTS
   /* */ works, but its text is printed to stdout.
   // is a syntax error.
   An unclosed /* is accepted.
+
+
+BACKEND
+  A function's stack frame can be at most 4095 bytes: one 4-byte slot per
+  IR value, so a long main runs out ("frame_layout: ... at most 4095").
