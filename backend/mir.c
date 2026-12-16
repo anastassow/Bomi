@@ -353,6 +353,34 @@ MInstr* m_insert_before(MBlock* b, MInstr* pos, MInstr* instr) {
     return instr;
 }
 
+MOperand m_label(const char* label) {
+    MOperand op = { .kind = MO_LABEL, .label = label };
+    return op;
+}
+
+MInstr* m_br (const char* target) {
+    if (!target) {
+        printf("m_br: no target label\n");
+        exit(1);
+    }
+
+    MOperand ops[] = { m_label(target) };
+
+    return m_instr_new(A_B, 1, ops);
+}
+
+MInstr* m_cbnz  (MOperand reg, const char* target) {
+    need_reg("m_cbnz", reg);
+
+    if (!target) {
+        printf("m_cbnz: no target label\n");
+        exit(1);
+    }
+
+    MOperand ops[] = { reg, m_label(target) };
+    return m_instr_new(A_CBNZ, 2, ops);
+}
+
 void m_program_free(MProgram* p) {
     if (!p) return;
 

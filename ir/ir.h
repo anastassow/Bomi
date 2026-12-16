@@ -35,7 +35,10 @@ typedef enum {
     /* terminators: end a block, no dst */
     IR_RET,          /* ret value    (value may be OPD_NONE) */
     /* memory */
-    IR_ALLOCA, IR_LOAD, IR_STORE
+    IR_ALLOCA, IR_LOAD, IR_STORE,
+    /* terminators: end of a block */
+    IR_BR,    /* br %label %target */
+    IR_CONDBR  /* br i1 cond, label *if_true, *if_false */
 } IrOp;
 
 typedef struct IrInstr{
@@ -74,6 +77,8 @@ typedef struct { IrInstr base; Operand addr; }         IrLoadInstr;     /* dst =
 typedef struct { IrInstr base; Operand value, addr; }  IrStoreInstr;    /* *addr = value */
 typedef struct { IrInstr base; Operand value; }        IrRetInstr;      /* value, or OPD_NONE */
 typedef struct { IrInstr base; Operand value; }        IrCastInstr;
+typedef struct { IrInstr base; IrBlock* target; }      IrBrInstr;
+typedef struct { IrInstr base; Operand cond; IrBlock* if_true, * if_false; }  IrCondBrInstr;
 
 IrProgram* ir_program_new(void);
 IrFunc* ir_func_new(IrProgram* p, const char* name, IrType ret_type);
@@ -92,6 +97,8 @@ Operand ir_load(IrFunc* f, IrBlock* b, Operand addr);
 void    ir_store(IrBlock* b, Operand value, Operand addr);
 Operand ir_icmp(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r);
 Operand ir_zext(IrFunc* f, IrBlock* b, Operand v);
+void ir_br(IrBlock* b, IrBlock* target);
+void ir_condbr(IrBlock* b, Operand cond, IrBlock* if_true, IrBlock* if_false);
 
 void ir_print(const IrProgram* p, FILE* out);
 

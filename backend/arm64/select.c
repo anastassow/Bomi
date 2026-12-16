@@ -156,6 +156,20 @@ static void select_instr(MBlock* mb, const IrInstr* instr) {
             break;
         }
 
+        case IR_BR: {
+            const IrBrInstr* br = container_of(instr, IrBrInstr, base);
+            m_append(mb, m_br(br->target->label));
+            break;
+        }
+
+        case IR_CONDBR: {
+            const IrCondBrInstr* cb = container_of(instr, IrCondBrInstr, base);
+            load_into(mb, W9, cb->cond);
+            m_append(mb, m_cbnz(W9, cb->if_true->label));
+            m_append(mb, m_br(cb->if_false->label));
+            break;
+        }
+
         default:
             printf("select: unsupported IR instruction %d\n", instr->op);
             exit(1);

@@ -58,7 +58,10 @@ IrBlock* ir_block_new(IrFunc* f, const char* label) {
 }
 
 int ir_block_terminated(const IrBlock* b) {
-    return b && b->tail && b->tail->op == IR_RET;
+    if (!b || !b->tail) return 0;
+
+    IrOp op = b->tail->op;
+    return op == IR_RET || op == IR_BR || op == IR_CONDBR;
 }
 
 Operand ir_imm(long value) {
@@ -246,6 +249,36 @@ Operand ir_zext(IrFunc* f, IrBlock* b, Operand v) {
     return ir_vreg(instr->base.dest);
 }
 
+/* br label %target */
+void ir_br(IrBlock* b, IrBlock* target) {
+    if (!b || !target) {
+        printf("Invalid block\n");
+        exit(1);
+    }
+
+    IrBrInstr* instr = ir_instr_append(b, IR_BR, IR_VOID, -1, sizeof *instr);
+    instr->target = target;
+}
+
+/* br i1 cond, label %if_true, label %if_false */
+void ir_condbr(IrBlock* b, Operand cond, IrBlock* if_true, IrBlock* if_false)
+{
+    if (!b || !if_true || !if_false) {
+        printf("Invalid block\n");
+        exit(1);
+    }
+
+    if (cond.kind != OPD_VREG) {
+        printf("ir_condbr: condition must be an i1 vreg from ir_icmp\n");
+        exit(1);
+    }
+
+    IrCondBrInstr* instr = ir_instr_append(b, IR_CONDBR, IR_VOID, -1, sizeof *instr);
+    instr->cond = cond;
+    instr->if_true = if_true;
+    instr->if_false = if_false;
+}
+
 static const char* ir_op_to_string(IrOp op) {
     switch (op) {
         case IR_ADD:  return "add";
@@ -386,6 +419,22 @@ void ir_print(const IrProgram* p, FILE* out) {
                         fprintf(out, " to %s", ty);
                         break;
                     }
+
+                    case IR_BR: {
+                        const IrBrInstr* br = container_of(instr, IrBrInstr, base);
+                        fprintf(out, "  br label %%%s", br->target->label);
+                        break;
+                    }
+
+                    case IR_CONDBR: {
+                        const IrCondBrInstr* br = container_of(instr, IrCondBrInstr, base);
+                        fprintf(out, "  br i1 ");
+                        ir_print_operand(br->cond, out);
+                        fprintf(out, ", label %%%s, label %%%s", br->if_true->label,
+                    br->if_false->label);
+                        break;
+                    }
+
                 }
 
                 fprintf(out, "\n");

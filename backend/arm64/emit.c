@@ -13,6 +13,7 @@ static const char* const AOP_NAMES[] = {
     [A_CMP]  = "cmp",  [A_CSET] = "cset",
     [A_LDR]  = "ldr",  [A_STR]  = "str",  [A_STP]  = "stp",  [A_LDP]  = "ldp",
     [A_RET]  = "ret",
+    [A_B]    = "b",    [A_CBNZ] = "cbnz",
 };
 
 static const char* const COND_NAMES[] = {
@@ -21,9 +22,8 @@ static const char* const COND_NAMES[] = {
 };
 
 static void m_print_func(const MFunc* f, FILE* out);
-static void m_print_instr(const MInstr* instr, FILE* out);
-static void print_operand(const MOperand* op, FILE* out);
-
+static void m_print_instr(const MInstr* instr, const char* func, FILE* out);
+static void print_operand(const MOperand* op, const char* func, FILE* out);
 
 void m_print(const MProgram* m, FILE* out) {
     if (!m || !out) {
@@ -50,12 +50,12 @@ static void m_print_func(const MFunc* f, FILE* out) {
         fprintf(out, "L%s_%s:\n", f->name, b->label);
 
         for (const MInstr* instr = b->head; instr; instr = instr->next) {
-            m_print_instr(instr, out);
+            m_print_instr(instr, f->name, out);
         }
     }
 }
 
-static void m_print_instr(const MInstr* instr, FILE* out) {
+static void m_print_instr(const MInstr* instr, const char* func, FILE* out) {
     if (instr->op < A_MOV || instr->op > A_RET) {
         printf("m_print: unknown instruction %d\n", instr->op);
         exit(1);
@@ -70,7 +70,7 @@ static void m_print_instr(const MInstr* instr, FILE* out) {
 
     for (int k = 0; k < instr->nops; k++) {
         if (k > 0) fprintf(out, ", ");
-        print_operand(&instr->ops[k], out);
+        print_operand(&instr->ops[k], func, out);
     }
 
     /* movk always fills the high half */
@@ -82,7 +82,7 @@ static void m_print_instr(const MInstr* instr, FILE* out) {
     fprintf(out, "\n");
 }
 
-static void print_operand(const MOperand* op, FILE* out) {
+static void print_operand(const MOperand* op, const char* func, FILE* out) {
     switch (op->kind) {
         case MO_REG:
             if (op->reg.num == REG_SP) {
@@ -102,6 +102,11 @@ static void print_operand(const MOperand* op, FILE* out) {
                 case MEM_PRE:  fprintf(out, "[sp, #%d]!", op->mem.off); break;
                 case MEM_POST: fprintf(out, "[sp], #%d", op->mem.off);  break;
             }
+            break;
+
+        /* the same name m_print_func gives the block: Lmain_if.then0 */
+        case MO_LABEL:
+            fprintf(out, "L%s_%s", func, op->label);
             break;
 
         case MO_SLOT:
