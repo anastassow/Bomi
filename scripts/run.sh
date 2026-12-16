@@ -16,16 +16,19 @@
 # bomi is rebuilt first (incremental), so the run always uses the current sources.
 # bomi's files are kept in <build dir>/run/compiled/; <name>.o, <name>.log and the program in <build dir>/run/.
 #
-# Exit code: 0 if the program ran (whatever its answer), 1 if bomi, the assembler or the linker failed.
+# Exit code: 0 if the program ran (whatever its answer), 1 if bomi, the assembler or the linker failed,
+# or the program was still running after RUN_SECONDS.
 # The answer is main's exit code, so only its low 8 bits survive: 300 shows as 44, -1 as 255.
 #
 # Environment:
 #   BOMI_BUILD_DIR  CMake build directory   (default: cmake-build-debug next to the repo)
+#   RUN_SECONDS     how long the program may run (default: 10)
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${BOMI_BUILD_DIR:-$REPO/../cmake-build-debug}"
+RUN_SECONDS="${RUN_SECONDS:-10}"
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -100,9 +103,16 @@ if ! clang "$obj" -o "$bin" 2> "$OUT/$name.ld.log"; then
 fi
 
 # --- 4. run -----------------------------------------------------------------
+# with a time limit: a loop that never ends (a wrong branch) would hang here.
+# perl's alarm kills the program after RUN_SECONDS; it then exits with 142.
 set +e
-"$bin"
+perl -e 'alarm shift; exec @ARGV or exit 127' "$RUN_SECONDS" "$bin"
 code=$?
 set -e
+
+if [ "$code" = 142 ]; then
+    echo "FAIL  $src: still running after $RUN_SECONDS s: stuck in a loop?" >&2
+    exit 1
+fi
 
 echo "answer: $code"
