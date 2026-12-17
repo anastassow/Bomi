@@ -29,6 +29,7 @@ static Operand lower_lvalue(LoweringContext* ctx, const Node* node);
 static Operand lower_num(LoweringContext* ctx, const Node* node);
 static Operand lower_unary(LoweringContext* ctx, const Node* node);
 static Operand lower_binop(LoweringContext* ctx, const Node* node);
+static Operand lower_logical(LoweringContext* ctx, const Node* node);
 static Operand lower_assign(LoweringContext* ctx, const Node* node);
 
 /* helpers */
@@ -358,9 +359,35 @@ static void lower_if(LoweringContext* ctx, const Node* node) {
 /* Jumps to t if e is true (not 0), to f if it is 0:
  *   %c = icmp ne i32 <e>, 0
  *   br i1 %c, label %t, label %f
- * For now every condition is lowered as a value and compared with 0;
- * &&, || and ! get their own cases here later. */
+ *
+ * a && b  ->  check a: false goes to f, true goes on to land.rhsN
+ *             land.rhsN:  check b, to t or f
+ * a || b  ->  check a: true goes to t, false goes on to lor.rhsN
+ *             lor.rhsN:   check b, to t or f
+ * So b runs only when a does not decide it already (short-circuit).
+ * Chains like a && b && c and a || b && c work by calling this again. */
 static void lower_cond(LoweringContext* ctx, const Node* e, IrBlock* t, IrBlock* f) {
+    if (e->type == NODE_BINARY_EXPRESSION) {
+        const BinaryExpressionNode* bin = container_of(e, BinaryExpressionNode, base);
+        IrFunc* fn = ctx->current_func;
+
+        if (bin->op == OP_LAND) {
+            IrBlock* rhs = new_block(fn, "land.rhs", fn->next_label++);
+            lower_cond(ctx, bin->left, rhs, f);
+            ctx->current_block = rhs;
+            lower_cond(ctx, bin->right, t, f);
+            return;
+        }
+
+        if (bin->op == OP_LOR) {
+            IrBlock* rhs = new_block(fn, "lor.rhs", fn->next_label++);
+            lower_cond(ctx, bin->left, t, rhs);
+            ctx->current_block = rhs;
+            lower_cond(ctx, bin->right, t, f);
+            return;
+        }
+    }
+
     Operand v = lower_expr(ctx, e);
 
     /* read the block after lower_expr: it may end in another block */
@@ -536,9 +563,12 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
     IrBlock* b  = ctx->current_block;
     Op       op = unary->op;
 
+    /* -, ~ and ! read the block again after lower_expr: the operand
+     * may end in another block, as  !(a && b)  does */
     switch (op) {
         case OP_NEG: {
             Operand v = lower_expr(ctx, unary->operand);
+            b = ctx->current_block;
             return ir_binop(f, b, IR_SUB, ir_imm(0), v);
         }
 
@@ -546,6 +576,7 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
             return lower_expr(ctx, unary->operand);
         case OP_BNOT: {
             Operand v = lower_expr(ctx, unary->operand);
+            b = ctx->current_block;
             return ir_binop(f, b, IR_XOR, v, ir_imm(-1));
         }
         case OP_PRE_INC:  case OP_PRE_DEC:
@@ -562,6 +593,7 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
 
         case OP_LNOT: {
             Operand v = lower_expr(ctx, unary->operand);
+            b = ctx->current_block;
             return ir_zext(f, b, ir_icmp(f, b, IR_ICMP_EQ, v, ir_imm(0)));
         }
 
@@ -581,6 +613,11 @@ static Operand lower_binop(LoweringContext* ctx, const Node* node) {
         exit(1);
     }
 
+    /* && and || are jumps, not one instruction */
+    if (binary->op == OP_LAND || binary->op == OP_LOR) {
+        return lower_logical(ctx, node);
+    }
+
     IrOp op = lower_operator(binary->op);
 
     Operand l = lower_expr(ctx, binary->left);
@@ -595,6 +632,36 @@ static Operand lower_binop(LoweringContext* ctx, const Node* node) {
     }
 
     return ir_binop(f, b, op, l, r);
+}
+
+/* a && b, a || b used as a value (z = a && b;  return a || b;)  ->  1 or 0
+ *   %t = alloca i32
+ *   the jumps of lower_cond, to logic.trueN or logic.falseN
+ *   logic.trueN:   store i32 1, ptr %t   br label %logic.endN
+ *   logic.falseN:  store i32 0, ptr %t   br label %logic.endN
+ *   logic.endN:    %v = load i32, ptr %t     the value
+ * The slot is made in the current block, like the slot of a declared variable:
+ * the entry block may already end in a br, and nothing can follow that. */
+static Operand lower_logical(LoweringContext* ctx, const Node* node) {
+    IrFunc* f = ctx->current_func;
+    int n = f->next_label++;
+
+    IrBlock* true_b  = new_block(f, "logic.true", n);
+    IrBlock* false_b = new_block(f, "logic.false", n);
+    IrBlock* end_b   = new_block(f, "logic.end", n);
+
+    Operand slot = ir_alloca(f, ctx->current_block);
+
+    lower_cond(ctx, node, true_b, false_b);
+
+    ir_store(true_b, ir_imm(1), slot);
+    ir_br(true_b, end_b);
+
+    ir_store(false_b, ir_imm(0), slot);
+    ir_br(false_b, end_b);
+
+    ctx->current_block = end_b;
+    return ir_load(f, end_b, slot);
 }
 
 /* x = v   ->  store i32 v, ptr <slot of x>

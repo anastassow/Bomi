@@ -7,8 +7,8 @@ Delete a section when it is done.
 
 CONTROL FLOW
   done      if, if-else, else if, while, for (any part of for can be left out)
-  missing   && ||       lowering stops: "Unsupported operator: 16" / "17"
-            break  continue  do-while  switch  goto
+            && || with short-circuit, in conditions and as values (1 or 0)
+  missing   break  continue  do-while  switch  goto
                         the parser stops: "break not supported yet" (and so on)
 
 
