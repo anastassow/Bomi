@@ -90,8 +90,8 @@ primary_expression
 postfix_expression
 	: primary_expression
 	| postfix_expression '[' expression ']'			{ free_tree($1); free_tree($3); $$ = NULL; NOT_SUPPORTED("arrays"); }
-	| postfix_expression '(' ')'				{ free_tree($1); $$ = NULL; NOT_SUPPORTED("function calls"); }
-	| postfix_expression '(' argument_expression_list ')'	{ free_tree($1); list_free($3); $$ = NULL; NOT_SUPPORTED("function calls"); }
+	| postfix_expression '(' ')'				{ $$ = new_call_expression($1, NULL); }
+	| postfix_expression '(' argument_expression_list ')'	{ $$ = new_call_expression($1, $3); }
 	| postfix_expression '.' IDENTIFIER			{ free_tree($1); free($3); $$ = NULL; NOT_SUPPORTED("struct members"); }
 	| postfix_expression PTR_OP IDENTIFIER			{ free_tree($1); free($3); $$ = NULL; NOT_SUPPORTED("struct members"); }
 	| postfix_expression INC_OP				{ $$ = new_unary_expression(OP_POST_INC, $1); }
