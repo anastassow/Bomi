@@ -279,6 +279,48 @@ void ir_condbr(IrBlock* b, Operand cond, IrBlock* if_true, IrBlock* if_false)
     instr->if_false = if_false;
 }
 
+/* %vN = call i32 @callee(i32 a, ...)  or  call void @callee(...)  -> returns %vN, or none for void */
+Operand ir_call(IrFunc* f, IrBlock* b, IrType type, const char* callee, Operand* args, int nargs) {
+    if (!f || !b) {
+        printf("Invalid function or block\n");
+        exit(1);
+    }
+
+    if (!callee) {
+        printf("ir_call: the callee is missing\n");
+        exit(1);
+    }
+
+    // for now
+    if (type != IR_I32 && type != IR_VOID) {
+        printf("ir_call: '%s' must return i32 or void\n", callee);
+        exit(1);
+    }
+
+    if (nargs < 0 || (nargs > 0 && !args)) {
+        printf("ir_call: invalid arguments for '%s'\n", callee);
+        exit(1);
+    }
+
+    int dest = type == IR_VOID ? -1 : f->next_vreg++;
+
+    IrCallInstr* instr = ir_instr_append(b, IR_CALL, type, dest, sizeof *instr);
+
+    size_t len = strlen(callee);
+    ALLOCATE_MEMORY_FOR_STRINGS(len, instr->callee);
+    strcpy(instr->callee, callee);
+
+    if (nargs > 0) {
+        instr->args = malloc(nargs * sizeof(Operand));
+        CHECK_ALLOC(instr->args);
+        memcpy(instr->args, args, nargs * sizeof(Operand));
+    }
+
+    instr->nargs = nargs;
+
+    return dest == -1 ? ir_none() : ir_vreg(dest);
+}
+
 static const char* ir_op_to_string(IrOp op) {
     switch (op) {
         case IR_ADD:  return "add";
@@ -435,6 +477,28 @@ void ir_print(const IrProgram* p, FILE* out) {
                         break;
                     }
 
+                    case IR_CALL: {
+                        const IrCallInstr* call = container_of(instr, IrCallInstr, base);
+
+                        /* a void call has no result, so it gets no name */
+                        if (instr->dest >= 0) {
+                            fprintf(out, "  %%v%d = ", instr->dest);
+                        } else {
+                            fprintf(out, "  ");
+                        }
+
+                        fprintf(out, "call %s @%s(", ty, call->callee);
+
+                        for (int i = 0; i < call->nargs; i++) {
+                            if (i > 0) fprintf(out, ", ");
+                            fprintf(out, "i32 ");
+                            ir_print_operand(call->args[i], out);
+                        }
+
+                        fprintf(out, ")");
+                        break;
+                    }
+
                 }
 
                 fprintf(out, "\n");
@@ -462,6 +526,13 @@ void ir_program_free(IrProgram* p) {
 
             while (instr) {
                 IrInstr* next_instr = instr->next;
+
+                /* ir_call made its own copies of the name and the args */
+                if (instr->op == IR_CALL) {
+                    IrCallInstr* call = container_of(instr, IrCallInstr, base);
+                    free(call->callee);
+                    free(call->args);
+                }
 
                 free(instr);
 
