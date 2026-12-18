@@ -14,7 +14,8 @@
 #   4. ./<name>, then print its answer (the exit code)
 #
 # bomi is rebuilt first (incremental), so the run always uses the current sources.
-# bomi's files are kept in <build dir>/run/compiled/; <name>.o, <name>.log and the program in <build dir>/run/.
+# bomi's files are kept in <build dir>/compiled/ (CMake bakes that folder into bomi);
+# <name>.o, <name>.log and the program in <build dir>/run/.
 #
 # Exit code: 0 if the program ran (whatever its answer), 1 if bomi, the assembler or the linker failed,
 # or the program was still running after RUN_SECONDS.
@@ -67,12 +68,12 @@ BOMI="$BUILD_DIR/bomi"
 name="$(basename "$src")"
 name="${name%.*}"
 src_abs="$(cd "$(dirname "$src")" && pwd)/$(basename "$src")"
-asm="$OUT/compiled/$name.s"
+asm="$BUILD_DIR/compiled/$name.s"
 obj="$OUT/$name.o"
 bin="$OUT/$name"
 
 # --- 1. bomi: C -> <name>.s (and <name>.ll) ----------------------------------
-# bomi writes its files to compiled/ in the directory it runs in, so run it in $OUT;
+# bomi writes its files to <build dir>/compiled/ wherever it runs;
 # what it prints (errors, or the files it wrote) goes to <name>.log
 if ! (cd "$OUT" && "$BOMI" "$src_abs") > "$OUT/$name.log" 2>&1; then
     echo "FAIL  $src: bomi reported an error" >&2
