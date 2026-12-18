@@ -358,6 +358,11 @@ MOperand m_label(const char* label) {
     return op;
 }
 
+MOperand m_sym(const char* name) {
+    MOperand op = { .kind = MO_SYM, .sym = name };
+    return op;
+}
+
 MInstr* m_br (const char* target) {
     if (!target) {
         printf("m_br: no target label\n");

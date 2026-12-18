@@ -7,7 +7,7 @@
 
 enum { REG_SP = 31 };   /* 0 .. 30 are w0..w30 / x0..x30 */
 
-typedef enum { MO_REG, MO_IMM, MO_SLOT, MO_MEM, MO_LABEL } MOpKind;
+typedef enum { MO_REG, MO_IMM, MO_SLOT, MO_MEM, MO_LABEL, MO_SYM } MOpKind;
 
 typedef enum {
     MEM_OFF,        /* [sp, #off]                       */
@@ -26,6 +26,7 @@ typedef struct {
         int      slot;  /* [slot N], frame layout turns it into a mem */
         MMemData mem;
         const char* label;
+        const char* sym;    /* a function name: printed _name */
     };
 } MOperand;
 
@@ -89,6 +90,7 @@ MOperand  m_imm(long value);
 MOperand  m_slot(int n);
 MOperand  m_mem(int off, MemMode mode);
 MOperand  m_label(const char* label);  /* the target of b / cbnz */
+MOperand  m_sym(const char* name);     /* the target of bl: m_sym("add") = _add */
 
 /* instructions: these only make one, m_append / m_insert_before put it in a block */
 
@@ -115,6 +117,7 @@ MInstr*   m_ret  (void);
 
 MInstr* m_br    (const char* target);
 MInstr* m_cbnz  (MOperand reg, const char* target);
+MInstr* m_bl    (const char* callee);
 
 /* placing */
 MInstr*   m_append(MBlock* b, MInstr* instr);
