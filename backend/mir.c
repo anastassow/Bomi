@@ -386,6 +386,16 @@ MInstr* m_cbnz  (MOperand reg, const char* target) {
     return m_instr_new(A_CBNZ, 2, ops);
 }
 
+MInstr* m_bl    (const char* callee) {
+    if (!callee) {
+        printf("m_bl: no function name\n");
+        exit(1);
+    }
+
+    MOperand ops[] = { m_sym(callee) };
+    return m_instr_new(A_BL, 1, ops);
+}
+
 void m_program_free(MProgram* p) {
     if (!p) return;
 

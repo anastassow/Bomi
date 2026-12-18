@@ -40,7 +40,7 @@ typedef enum {
     /* comparisons: cmp sets the flags, cset reads them */
     A_CMP, A_CSET,
     /* branch */
-    A_B, A_CBNZ,
+    A_B, A_CBNZ, A_BL,
     /* memory */
     A_LDR, A_STR, A_STP, A_LDP,
     A_RET,
