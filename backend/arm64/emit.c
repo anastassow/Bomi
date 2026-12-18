@@ -13,7 +13,7 @@ static const char* const AOP_NAMES[] = {
     [A_CMP]  = "cmp",  [A_CSET] = "cset",
     [A_LDR]  = "ldr",  [A_STR]  = "str",  [A_STP]  = "stp",  [A_LDP]  = "ldp",
     [A_RET]  = "ret",
-    [A_B]    = "b",    [A_CBNZ] = "cbnz",
+    [A_B]    = "b",    [A_CBNZ] = "cbnz", [A_BL] = "bl",
 };
 
 static const char* const COND_NAMES[] = {
@@ -107,6 +107,11 @@ static void print_operand(const MOperand* op, const char* func, FILE* out) {
         /* the same name m_print_func gives the block: Lmain_if.then0 */
         case MO_LABEL:
             fprintf(out, "L%s_%s", func, op->label);
+            break;
+
+        /* a function: macOS puts _ in front of C names, the same as m_print_func */
+        case MO_SYM:
+            fprintf(out, "_%s", op->sym);
             break;
 
         case MO_SLOT:
