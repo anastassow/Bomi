@@ -5,5 +5,5 @@ int main (int argc) {
 
     int x = multiply(2, 4);
 
-    return 0;
+    return x != 8;
 }
