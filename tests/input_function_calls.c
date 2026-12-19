@@ -1,9 +1,15 @@
-
 int multiply(int x, int y) { return x * y; }
+int substract(int x, int y) { return x - y; }
+int addition(int x, int y) { return x + y; }
 
-int main (int argc) {
+int main() {
 
-    int x = multiply(2, 4);
+    int x = 4;
+    int y = 2;
+    int z = substract(x, y) + addition(x, y);
 
-    return x != 8;
+    if (z != 8) return 1;                      /* substract + addition */
+    if (multiply(x, y) + z != 16) return 2;    /* multiply + z         */
+
+    return 0;
 }
