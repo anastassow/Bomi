@@ -206,6 +206,15 @@ Node* new_for_statement(Node* expression_statement_1, Node* expression_statement
     return &n->base;
 }
 
+Node* new_call_expression(Node* callee, struct LinkedList* arguments) {
+    CallExpressionNode* n = new_node(NODE_CALL_EXPRESSION, sizeof *n);
+    n->callee = callee;
+    n->arguments = arguments;
+
+    return &n->base;
+}
+
+
 /* Function for cleaning memory: frees one node and everything below it, never the nodes after it (next) */
 
 void free_tree(Node* node) {
@@ -302,6 +311,13 @@ void free_tree(Node* node) {
             free_tree(n->expression_statement_2);
             free_tree(n->expression);
             free_tree(n->statement);
+            break;
+        }
+
+        case NODE_CALL_EXPRESSION: {
+            CallExpressionNode* n = container_of(node, CallExpressionNode, base);
+            free_tree(n->callee);
+            list_free(n->arguments);
             break;
         }
 
@@ -473,6 +489,14 @@ static void print_rec(const Node* node, const char* label, const char* prefix, i
             children[count++] = (Child){ "expression_statement_2", n->expression_statement_2, NULL };
             children[count++] = (Child){ "expression",             n->expression,             NULL };
             children[count++] = (Child){ "statement",              n->statement,              NULL };
+            break;
+        }
+
+        case NODE_CALL_EXPRESSION: {
+            const CallExpressionNode* n = container_of(node, CallExpressionNode, base);
+            fprintf(out, "CallExpression\n");
+            children[count++] = (Child){ "callee",    n->callee, NULL };
+            children[count++] = (Child){ "arguments", NULL,      n->arguments };
             break;
         }
 

@@ -90,8 +90,8 @@ primary_expression
 postfix_expression
 	: primary_expression
 	| postfix_expression '[' expression ']'			{ free_tree($1); free_tree($3); $$ = NULL; NOT_SUPPORTED("arrays"); }
-	| postfix_expression '(' ')'				{ free_tree($1); $$ = NULL; NOT_SUPPORTED("function calls"); }
-	| postfix_expression '(' argument_expression_list ')'	{ free_tree($1); list_free($3); $$ = NULL; NOT_SUPPORTED("function calls"); }
+	| postfix_expression '(' ')'				{ $$ = new_call_expression($1, NULL); }
+	| postfix_expression '(' argument_expression_list ')'	{ $$ = new_call_expression($1, $3); }
 	| postfix_expression '.' IDENTIFIER			{ free_tree($1); free($3); $$ = NULL; NOT_SUPPORTED("struct members"); }
 	| postfix_expression PTR_OP IDENTIFIER			{ free_tree($1); free($3); $$ = NULL; NOT_SUPPORTED("struct members"); }
 	| postfix_expression INC_OP				{ $$ = new_unary_expression(OP_POST_INC, $1); }
@@ -499,8 +499,12 @@ extern FILE *yyin;
 
 void yyerror(const char *s) { fprintf(stderr, "error: %s\n", s); }
 
-/* every file bomi writes goes in this folder, in the current directory */
+/* every file bomi writes goes in this folder. CMake sets it to <build dir>/compiled
+ * (e.g. cmake-build-debug/compiled), wherever bomi runs from; built by hand it is
+ * compiled/ in the current directory */
+#ifndef COMPILED_DIR
 #define COMPILED_DIR "compiled"
+#endif
 
 /* tests/input.c + ".ll" -> compiled/input.ll  (no file: compiled/out.ll) */
 static void output_path(const char *src, const char *ext, char *out, size_t n) {
@@ -529,8 +533,8 @@ static FILE *open_output(const char *path) {
 
 /* bomi [file.c]
  *   compiled/<name>.ast   the AST (node tree)    <name> is file.c without its
- *   compiled/<name>.ll    the LLVM IR            extension; compiled/ is made in
- *   compiled/<name>.s     the ARM64 assembly     the current directory
+ *   compiled/<name>.ll    the LLVM IR            extension; compiled/ is
+ *   compiled/<name>.s     the ARM64 assembly     COMPILED_DIR (see above)
  *   console             errors, and the files written
  *
  *   bomi tests/input.c && clang compiled/input.s -o input && ./input */

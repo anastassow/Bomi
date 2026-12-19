@@ -10,8 +10,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "frontend/ast.h"
+
+/* the first 8 int parameters go in w0 .. w7, and w0 also carries the return value */
+#define W0   m_reg(0, 0)     /* 1st parameter, return value */
+#define W1   m_reg(1, 0)     /* 2nd parameter            */
+#define W2   m_reg(2, 0)     /* 3rd parameter            */
+#define W3   m_reg(3, 0)     /* 4th parameter            */
+#define W4   m_reg(4, 0)     /* 5th parameter            */
+#define W5   m_reg(5, 0)     /* 6th parameter            */
+#define W6   m_reg(6, 0)     /* 7th parameter            */
+#define W7   m_reg(7, 0)     /* 8th parameter            */
+
 /* nothing stays in these from one IR instruction to the next */
-#define W0   m_reg(0, 0)     /* return value             */
 #define W9   m_reg(9, 0)     /* left operand and result  */
 #define W10  m_reg(10, 0)    /* right operand            */
 #define W11  m_reg(11, 0)    /* quotient for srem        */
@@ -168,6 +179,29 @@ static void select_instr(MBlock* mb, const IrInstr* instr) {
             m_append(mb, m_cbnz(W9, cb->if_true->label));
             m_append(mb, m_br(cb->if_false->label));
             break;
+        }
+
+        case IR_CALL: {
+            const IrCallInstr* call = container_of(instr, IrCallInstr, base);
+
+            if (call->nargs > MAX_REG_PARAMS) {
+                printf("select: '%s' has %d arguments, at most %d are supported\n",
+                       call->callee, call->nargs, MAX_REG_PARAMS);
+                exit(1);
+            }
+
+            for (int i = 0; i < call->nargs; i++) {
+                load_into(mb, m_reg(i, 0), call->args[i]);
+            }
+
+            m_append(mb,m_bl(call->callee));
+
+            if (instr->dest != -1) {
+                store_from(mb, W0, instr->dest);
+            }
+
+            break;
+
         }
 
         default:

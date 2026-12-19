@@ -52,7 +52,7 @@ typedef enum {
     NODE_COMPOUND_STATEMENT, NODE_RETURN_STATEMENT, NODE_IF_STATEMENT, NODE_WHILE_STATEMENT, NODE_FOR_STATEMENT,
     // expressions
     NODE_IDENTIFIER, NODE_INTEGER_CONSTANT, NODE_UNARY_EXPRESSION,
-    NODE_BINARY_EXPRESSION, NODE_ASSIGNMENT_EXPRESSION,
+    NODE_BINARY_EXPRESSION, NODE_ASSIGNMENT_EXPRESSION, NODE_CALL_EXPRESSION,
 } NodeType;
 
 typedef struct Node{ NodeType type; struct Node* next; } Node;
@@ -86,6 +86,7 @@ typedef struct { Node base; long value; }                                       
 typedef struct { Node base; Op op; Node* left; Node* right; }                                       BinaryExpressionNode;
 typedef struct { Node base; Op op; Node* operand; }                                                 UnaryExpressionNode;
 typedef struct { Node base; Op op; Node* target; Node* value; }                                     AssignmentExpressionNode;
+typedef struct { Node base; Node* callee; struct LinkedList* arguments; }                           CallExpressionNode;
 
 // declarations
 Node* new_translation_unit(struct LinkedList* declarations);
@@ -115,6 +116,7 @@ Node* new_integer_constant(long value);
 Node* new_unary_expression(Op op, Node* operand);
 Node* new_binary_expression(Op op, Node* left, Node* right);
 Node* new_assignment_expression(Op op, Node* target, Node* value);
+Node* new_call_expression(Node* callee, struct LinkedList* arguments);
 
 // debugging and cleanup
 const char* op_name(Op op);

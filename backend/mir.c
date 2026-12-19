@@ -358,6 +358,11 @@ MOperand m_label(const char* label) {
     return op;
 }
 
+MOperand m_sym(const char* name) {
+    MOperand op = { .kind = MO_SYM, .sym = name };
+    return op;
+}
+
 MInstr* m_br (const char* target) {
     if (!target) {
         printf("m_br: no target label\n");
@@ -379,6 +384,16 @@ MInstr* m_cbnz  (MOperand reg, const char* target) {
 
     MOperand ops[] = { reg, m_label(target) };
     return m_instr_new(A_CBNZ, 2, ops);
+}
+
+MInstr* m_bl    (const char* callee) {
+    if (!callee) {
+        printf("m_bl: no function name\n");
+        exit(1);
+    }
+
+    MOperand ops[] = { m_sym(callee) };
+    return m_instr_new(A_BL, 1, ops);
 }
 
 void m_program_free(MProgram* p) {

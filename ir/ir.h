@@ -38,7 +38,9 @@ typedef enum {
     IR_ALLOCA, IR_LOAD, IR_STORE,
     /* terminators: end of a block */
     IR_BR,    /* br %label %target */
-    IR_CONDBR  /* br i1 cond, label *if_true, *if_false */
+    IR_CONDBR,  /* br i1 cond, label *if_true, *if_false */
+    /* calls: not a terminator, the block goes on after it */
+    IR_CALL     /* %vN = call i32 @f(i32 a, ...)   or   call void @f(...): no dst */
 } IrOp;
 
 typedef struct IrInstr{
@@ -79,6 +81,7 @@ typedef struct { IrInstr base; Operand value; }        IrRetInstr;      /* value
 typedef struct { IrInstr base; Operand value; }        IrCastInstr;
 typedef struct { IrInstr base; IrBlock* target; }      IrBrInstr;
 typedef struct { IrInstr base; Operand cond; IrBlock* if_true, * if_false; }  IrCondBrInstr;
+typedef struct { IrInstr base; char* callee; Operand* args; int nargs; }       IrCallInstr;
 
 IrProgram* ir_program_new(void);
 IrFunc* ir_func_new(IrProgram* p, const char* name, IrType ret_type);
@@ -99,6 +102,7 @@ Operand ir_icmp(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r);
 Operand ir_zext(IrFunc* f, IrBlock* b, Operand v);
 void ir_br(IrBlock* b, IrBlock* target);
 void ir_condbr(IrBlock* b, Operand cond, IrBlock* if_true, IrBlock* if_false);
+Operand ir_call(IrFunc* f, IrBlock* b, IrType type, const char* callee, Operand* args, int nargs);
 
 void ir_print(const IrProgram* p, FILE* out);
 

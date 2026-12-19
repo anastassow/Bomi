@@ -31,6 +31,7 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node);
 static Operand lower_binop(LoweringContext* ctx, const Node* node);
 static Operand lower_logical(LoweringContext* ctx, const Node* node);
 static Operand lower_assign(LoweringContext* ctx, const Node* node);
+static Operand lower_call(LoweringContext* ctx, const Node* node);
 
 /* helpers */
 static IrType  lower_type(TypeKeyword t);
@@ -39,6 +40,7 @@ static int     has_parameters(const FunctionDeclaratorNode* fdecl);
 static IrOp    lower_operator(Op op);
 static Op      compound_to_binary(Op op);
 static IrBlock* new_block(IrFunc* f, const char* prefix, int n);
+static IrFunc* func_lookup(const LoweringContext* ctx, const char* name);
 
 /* symbol table (locals of the current function) */
 static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name);
@@ -492,6 +494,7 @@ static Operand lower_expr(LoweringContext* ctx, const Node* node) {
         case NODE_UNARY_EXPRESSION:      return lower_unary(ctx, node);
         case NODE_BINARY_EXPRESSION:     return lower_binop(ctx, node);
         case NODE_ASSIGNMENT_EXPRESSION: return lower_assign(ctx, node);
+        case NODE_CALL_EXPRESSION:       return lower_call(ctx, node);
 
         default:
             printf("Unsupported statement or expression type: %d\n", node->type);
@@ -691,6 +694,54 @@ static Operand lower_assign(LoweringContext* ctx, const Node* node) {
     return value;
 }
 
+/* f(a, b)  ->  %vN = call i32 @f(i32 a, i32 b)   or   call void @f(...) */
+static Operand lower_call(LoweringContext* ctx, const Node* node) {
+    const CallExpressionNode* call = AS(node, CallExpressionNode, NODE_CALL_EXPRESSION);
+
+    // for now only calls by name, no function pointers
+    if (call->callee->type != NODE_IDENTIFIER) {
+        printf("Only calls by name are supported\n");
+        exit(1);
+    }
+
+    const IdentifierExpressionNode* id = AS(call->callee, IdentifierExpressionNode, NODE_IDENTIFIER);
+
+    int nargs = 0;
+    list_for_each(item, call->arguments) {
+        (void)item;
+        nargs++;
+    }
+
+    /* not found: defined later in the file, so like C89 assume it returns int */
+    const IrFunc* fn = func_lookup(ctx, id->name);
+    IrType ret_type = fn ? fn->type : IR_I32;
+
+    if (fn && nargs != fn->nparams) {
+        printf("'%s' takes %d arguments, but %d were given\n", id->name, fn->nparams, nargs);
+        exit(1);
+    }
+
+    Operand* args = NULL;
+    if (nargs > 0) {
+        args = malloc(nargs * sizeof(Operand));
+        if (!args) {
+            printf("Malloc failed on line: %d in file: %s", __LINE__, __FILE__);
+            exit(1);
+        }
+    }
+
+    int i = 0;
+    list_for_each(item, call->arguments) {
+        args[i++] = lower_expr(ctx, item);
+    }
+
+    /* an argument can end in another block (a && b), so the call goes in the current one */
+    Operand result = ir_call(ctx->current_func, ctx->current_block, ret_type, id->name, args, nargs);
+
+    free(args);
+
+    return result;
+}
 
 /* helpers implementation */
 
@@ -785,6 +836,14 @@ static IrBlock* new_block(IrFunc* f, const char* prefix, int n) {
     return ir_block_new(f, label);
 }
 
+/* a function lowered so far, or NULL: the current one is there too, so recursion finds it */
+static IrFunc* func_lookup(const LoweringContext* ctx, const char* name) {
+    for (IrFunc* f = ctx->program->head; f; f = f->next) {
+        if (strcmp(f->name, name) == 0) return f;
+    }
+
+    return NULL;
+}
 
 /* symbol table implementation */
 

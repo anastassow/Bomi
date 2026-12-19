@@ -11,7 +11,8 @@
 #      LLVM's verifier: checks the IR is valid, does not run or compile it.
 #
 # bomi is rebuilt first (incremental), so the check always uses the current sources.
-# bomi's files (.ast, .ll, .s) are kept in <build dir>/check_ir/compiled/.
+# bomi's files (.ast, .ll, .s) are kept in <build dir>/compiled/ (CMake bakes that folder
+# into bomi); <name>.log and <name>.verify in <build dir>/check_ir/.
 #
 # Exit code: 0 if every file produced valid LLVM IR, 1 otherwise.
 #
@@ -58,12 +59,12 @@ check() {
     local src="$1" base ll src_abs
     base="$(basename "$src")"
     base="${base%.*}"
-    ll="$OUT/compiled/$base.ll"
+    ll="$BUILD_DIR/compiled/$base.ll"
 
     [ -f "$src" ] || { echo "FAIL  $src: file not found"; return 1; }
     src_abs="$(cd "$(dirname "$src")" && pwd)/$(basename "$src")"
 
-    # bomi writes its files to compiled/ in the directory it runs in, so run it in $OUT;
+    # bomi writes its files to <build dir>/compiled/ wherever it runs;
     # what it prints (errors, or the files it wrote) goes to <name>.log
     if ! (cd "$OUT" && "$BOMI" "$src_abs") > "$OUT/$base.log" 2>&1; then
         echo "FAIL  $src: bomi reported an error"
