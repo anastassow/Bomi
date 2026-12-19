@@ -29,8 +29,10 @@ OTHER OPERATORS
 
 FUNCTIONS
   done      int and void functions, return, implicit int, parameters
-  missing   calls: "function calls not supported yet"
-            more than 8 parameters (w0 .. w7): "at most 8 are supported"
+            calls: nested, recursive, to a function defined further down
+  missing   more than 8 parameters or arguments (w0 .. w7): "at most 8 are supported"
+            a function not defined above: taken as int, its arguments are not checked
+            printf: needs string literals, and macOS puts its extra arguments on the stack
 
 
 SIZEOF AND CASTS
