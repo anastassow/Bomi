@@ -47,7 +47,7 @@ typedef enum {
     // types
     NODE_TYPE_SPECIFIER,
     // declarators
-    NODE_IDENTIFIER_DECLARATOR, NODE_FUNCTION_DECLARATOR,
+    NODE_IDENTIFIER_DECLARATOR, NODE_FUNCTION_DECLARATOR, NODE_POINTER_DECLARATOR,
     // statements
     NODE_COMPOUND_STATEMENT, NODE_RETURN_STATEMENT, NODE_IF_STATEMENT, NODE_WHILE_STATEMENT, NODE_FOR_STATEMENT,
     // expressions
@@ -71,6 +71,7 @@ typedef struct { Node base; TypeKeyword keyword; }                              
 // declarators
 typedef struct { Node base; char* name; }                                   IdentifierDeclaratorNode;
 typedef struct { Node base; struct LinkedList* parameters; Node* inner; }   FunctionDeclaratorNode;
+typedef struct { Node base; int depth; Node* inner; }                       PointerDeclaratorNode;
 
 // statements
 typedef struct { Node base; struct LinkedList* items; }                                     CompoundStatementNode;
@@ -102,6 +103,7 @@ Node* new_type_specifier(TypeKeyword keyword);
 // declarators
 Node* new_identifier_declarator(char* name);
 Node* new_function_declarator(Node* inner, struct LinkedList* parameters);
+Node* new_pointer_declarator(int depth, Node* inner);
 
 // statements
 Node* new_compound_statement(struct LinkedList* items);

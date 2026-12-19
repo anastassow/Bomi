@@ -121,6 +121,14 @@ Node* new_function_declarator(Node* inner, struct LinkedList* parameters) {
     return &n->base;
 }
 
+Node* new_pointer_declarator(int depth, Node* inner) {
+    PointerDeclaratorNode* n = new_node(NODE_POINTER_DECLARATOR, sizeof *n);
+    n->depth = depth;
+    n->inner = inner;
+
+    return &n->base;
+}
+
 /* statements */
 
 Node* new_compound_statement(struct LinkedList* items) {
@@ -321,6 +329,10 @@ void free_tree(Node* node) {
             break;
         }
 
+        case NODE_POINTER_DECLARATOR:
+            free_tree(container_of(node, PointerDeclaratorNode, base)->inner);
+            break;
+
     }
 
     free(node);
@@ -497,6 +509,13 @@ static void print_rec(const Node* node, const char* label, const char* prefix, i
             fprintf(out, "CallExpression\n");
             children[count++] = (Child){ "callee",    n->callee, NULL };
             children[count++] = (Child){ "arguments", NULL,      n->arguments };
+            break;
+        }
+
+        case NODE_POINTER_DECLARATOR: {
+            const PointerDeclaratorNode* n = container_of(node, PointerDeclaratorNode, base);
+            fprintf(out, "PointerDeclarator depth %d\n", n->depth);
+            children[count++] = (Child){ "inner", n->inner, NULL };
             break;
         }
 
