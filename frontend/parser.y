@@ -74,6 +74,8 @@ Node* root;
 %type <n> statement labeled_statement compound_statement expression_statement
 %type <n> selection_statement iteration_statement jump_statement
 %type <list> statement_list
+%type <ival> pointer
+
 
 %token CASE DEFAULT IF ELSE SWITCH WHILE DO FOR GOTO CONTINUE BREAK RETURN
 
@@ -191,14 +193,7 @@ conditional_expression
 
 assignment_expression
 	: conditional_expression
-	| unary_expression assignment_operator assignment_expression {
-	      if (!$1 || $1->type != NODE_IDENTIFIER) {
-		  yyerror("lvalue required as left operand of assignment");
-		  free_tree($1); free_tree($3);
-		  YYERROR;
-	      }
-	      $$ = new_assignment_expression($2, $1, $3);
-	  }
+	| unary_expression assignment_operator assignment_expression { $$ = new_assignment_expression($2, $1, $3); }
 	;
 
 assignment_operator
@@ -333,7 +328,7 @@ type_qualifier
 	;
 
 declarator
-	: pointer direct_declarator	{ free_tree($2); $$ = NULL; NOT_SUPPORTED("pointers"); }
+	: pointer direct_declarator	{ $$ = new_pointer_declarator((int)$1, $2); }
 	| direct_declarator
 	;
 
@@ -348,10 +343,10 @@ direct_declarator
 	;
 
 pointer
-	: '*'
-	| '*' type_qualifier_list
-	| '*' pointer
-	| '*' type_qualifier_list pointer
+	: '*'					{ $$ = 1; }
+	| '*' type_qualifier_list		{ $$ = 1; }
+	| '*' pointer				{ $$ = $2 + 1; }
+	| '*' type_qualifier_list pointer	{ $$ = $3 + 1; }
 	;
 
 type_qualifier_list
