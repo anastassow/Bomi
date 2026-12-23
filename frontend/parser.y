@@ -328,7 +328,13 @@ type_qualifier
 	;
 
 declarator
-	: pointer direct_declarator	{ $$ = new_pointer_declarator((int)$1, $2); }
+	: pointer direct_declarator	{
+		/* one PointerDeclarator per '*':  int **pp  ->  Pointer -> Pointer -> pp
+		 * $1 is only the number of stars the pointer rule read; it does not go into the AST */
+		Node* d = $2;
+		for (int i = 0; i < (int)$1; i++) d = new_pointer_declarator(d);
+		$$ = d;
+	}
 	| direct_declarator
 	;
 

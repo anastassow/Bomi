@@ -121,9 +121,8 @@ Node* new_function_declarator(Node* inner, struct LinkedList* parameters) {
     return &n->base;
 }
 
-Node* new_pointer_declarator(int depth, Node* inner) {
+Node* new_pointer_declarator(Node* inner) {
     PointerDeclaratorNode* n = new_node(NODE_POINTER_DECLARATOR, sizeof *n);
-    n->depth = depth;
     n->inner = inner;
 
     return &n->base;
@@ -514,7 +513,7 @@ static void print_rec(const Node* node, const char* label, const char* prefix, i
 
         case NODE_POINTER_DECLARATOR: {
             const PointerDeclaratorNode* n = container_of(node, PointerDeclaratorNode, base);
-            fprintf(out, "PointerDeclarator depth %d\n", n->depth);
+            fprintf(out, "PointerDeclarator\n");
             children[count++] = (Child){ "inner", n->inner, NULL };
             break;
         }

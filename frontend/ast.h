@@ -71,7 +71,7 @@ typedef struct { Node base; TypeKeyword keyword; }                              
 // declarators
 typedef struct { Node base; char* name; }                                   IdentifierDeclaratorNode;
 typedef struct { Node base; struct LinkedList* parameters; Node* inner; }   FunctionDeclaratorNode;
-typedef struct { Node base; int depth; Node* inner; }                       PointerDeclaratorNode;
+typedef struct { Node base; Node* inner; }                                  PointerDeclaratorNode;   /* one '*': a pointer to what inner declares */
 
 // statements
 typedef struct { Node base; struct LinkedList* items; }                                     CompoundStatementNode;
@@ -103,7 +103,7 @@ Node* new_type_specifier(TypeKeyword keyword);
 // declarators
 Node* new_identifier_declarator(char* name);
 Node* new_function_declarator(Node* inner, struct LinkedList* parameters);
-Node* new_pointer_declarator(int depth, Node* inner);
+Node* new_pointer_declarator(Node* inner);
 
 // statements
 Node* new_compound_statement(struct LinkedList* items);
