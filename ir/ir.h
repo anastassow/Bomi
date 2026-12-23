@@ -8,12 +8,13 @@
 #include <stdio.h>
 #include "data_structures/container_of.h"
 
-/* IR types (kept separate from the AST's TypeKind) */
-typedef enum { IR_VOID, IR_I32, IR_I1 } IrType;
+/* IR types (kept separate from the AST's TypeKeyword and the lowering's CTypeKind) */
+typedef enum { IR_VOID, IR_I32, IR_I1, IR_PTR } IrType;
 typedef enum { OPD_NONE, OPD_IMM, OPD_VREG } OpdKind;
 
 typedef struct {
     OpdKind kind;
+    IrType type;
     union { long imm; int vreg; };
 } Operand;
 
@@ -43,6 +44,8 @@ typedef enum {
     IR_CALL     /* %vN = call i32 @f(i32 a, ...)   or   call void @f(...): no dst */
 } IrOp;
 
+typedef struct IrParams { char* name; IrType type; } IrParams;
+
 typedef struct IrInstr{
     IrOp            op;
     IrType          type;
@@ -62,6 +65,7 @@ typedef struct IrFunc {
     IrType          type;
     IrBlock*        head;
     IrBlock*        tail;
+    IrParams*       params;
     int             nparams;
     int             next_vreg;
     int             next_label;
@@ -90,13 +94,13 @@ int ir_block_terminated(const IrBlock* b);
 
 Operand ir_imm(long value);
 Operand ir_none(void);
-Operand ir_vreg(int vreg_next);
-Operand ir_param(IrFunc* f);
+Operand ir_vreg(int vreg_next, IrType type);
+Operand ir_param(IrFunc* f, IrType type, const char* name);
 
 Operand ir_binop(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r);
 void    ir_ret(IrBlock* b, Operand v);
-Operand ir_alloca(IrFunc* f, IrBlock* b);
-Operand ir_load(IrFunc* f, IrBlock* b, Operand addr);
+Operand ir_alloca(IrFunc* f, IrBlock* b, IrType type);
+Operand ir_load(IrFunc* f, IrBlock* b, Operand addr, IrType type);
 void    ir_store(IrBlock* b, Operand value, Operand addr);
 Operand ir_icmp(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r);
 Operand ir_zext(IrFunc* f, IrBlock* b, Operand v);

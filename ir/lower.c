@@ -34,7 +34,8 @@ static Operand lower_assign(LoweringContext* ctx, const Node* node);
 static Operand lower_call(LoweringContext* ctx, const Node* node);
 
 /* helpers */
-static IrType  lower_type(TypeKeyword t);
+static IrType  lower_type(CTypeKind t);
+static const CType* ctype_from_specifiers(const LinkedList* specifiers);
 static IrType  type_from_specifiers(const LinkedList* specifiers);
 static int     has_parameters(const FunctionDeclaratorNode* fdecl);
 static IrOp    lower_operator(Op op);
@@ -44,9 +45,18 @@ static IrFunc* func_lookup(const LoweringContext* ctx, const char* name);
 
 /* symbol table (locals of the current function) */
 static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name);
-static void    symbol_add(LoweringContext* ctx, const char* name, Operand addr);
+static void    symbol_add(LoweringContext* ctx, const char* name, Operand addr, const CType* type);
 static void    symbols_free(LoweringContext* ctx);
 
+/* C types */
+static const CType* pointer_to(LoweringContext* ctx, const CType* base);
+static void         types_free(LoweringContext* ctx);
+
+/* The C types the keywords name. They point to nothing, so they never differ:
+ * one of each is enough, and every int variable shares ty_int.
+ * Which one a variable gets is read from its keyword (ctype_from_specifiers). */
+static const CType ty_void = { .kind = CT_VOID, .base = NULL };
+static const CType ty_int  = { .kind = CT_INT,  .base = NULL };
 
 /* declarations implementation */
 
@@ -57,12 +67,15 @@ IrProgram* lower_program(const Node* root) {
         .program = ir_program_new(),
         .current_func = NULL,
         .current_block = NULL,
-        .locals = NULL
+        .locals = NULL,
+        .types = NULL
     };
 
     list_for_each(declaration, unit->declarations) {
         lower_global(&ctx, declaration);
     }
+
+    types_free(&ctx);
 
     return ctx.program;
 }
@@ -133,40 +146,46 @@ static void lower_parameters(LoweringContext* ctx, const FunctionDeclaratorNode*
     IrBlock* b = ctx->current_block;
 
     list_for_each(item, fdecl->parameters) {
-        (void)item;
-        ir_param(f);
-    }
-
-    int i = 0;
-
-    list_for_each(item, fdecl->parameters) {
         const ParameterDeclarationNode* param = AS(item, ParameterDeclarationNode, NODE_PARAMETER_DECLARATION);
 
         if (!param->declarator) {
-            printf("Parameter %d of '%s' needs a name\n", i + 1, f->name);
+            printf("Parameter %d of '%s' needs a name\n", f->nparams + 1, f->name);
             exit(1);
         }
 
-        const IdentifierDeclaratorNode* name = AS(param->declarator, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+        const IdentifierDeclaratorNode* id = AS(param->declarator, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
 
         // for now only int
-        if (type_from_specifiers(param->specifiers) != IR_I32) {
-            printf("Parameter '%s' of '%s' must be an int\n", name->name, f->name);
+        IrType type = type_from_specifiers(param->specifiers);
+        if (type != IR_I32) {
+            printf("Parameter '%s' of '%s' must be an int\n", id->name, f->name);
             exit(1);
         }
 
-        if (symbol_lookup(ctx, name->name)) {
-            printf("Redeclaration of '%s'\n", name->name);
+        ir_param(f, type, id->name);
+    }
+
+    /* The same list again, in the same order: item i is parameter i.
+     * f->params[i] has its name and IR type (i32); its C type is only in the AST. */
+    int i = 0;
+
+    list_for_each(item, fdecl->parameters) {
+        const ParameterDeclarationNode* decl  = AS(item, ParameterDeclarationNode, NODE_PARAMETER_DECLARATION);
+        const IrParams*                 param = &f->params[i];
+
+        if (symbol_lookup(ctx, param->name)) {
+            printf("Redeclaration of '%s'\n", param->name);
             exit(1);
         }
 
-        Operand slot = ir_alloca(f, b);
-        ir_store(b, ir_vreg(i), slot);
-        symbol_add(ctx, name->name, slot);
+        Operand slot = ir_alloca(f, b, param->type);
+        ir_store(b, ir_vreg(i, param->type), slot);
+        symbol_add(ctx, param->name, slot, ctype_from_specifiers(decl->specifiers));
 
         i++;
     }
 }
+
 
 static void lower_global_declaration(LoweringContext* ctx, const Node* node) {
 
@@ -177,7 +196,7 @@ static void lower_global_declaration(LoweringContext* ctx, const Node* node) {
 static void lower_declaration(LoweringContext* ctx, const Node* node) {
     const DeclarationNode* decl = AS(node, DeclarationNode, NODE_DECLARATION);
 
-    IrType type = type_from_specifiers(decl->specifiers);
+    const CType* ctype = ctype_from_specifiers(decl->specifiers);     /* int x  ->  int */
 
     list_for_each(item, decl->init_declarators) {
         const InitDeclaratorNode* init = AS(item, InitDeclaratorNode, NODE_INIT_DECLARATOR);
@@ -185,17 +204,32 @@ static void lower_declaration(LoweringContext* ctx, const Node* node) {
         switch (init->declarator->type) {
             case NODE_FUNCTION_DECLARATOR: break;
 
-            case NODE_IDENTIFIER_DECLARATOR: {
-                const IdentifierDeclaratorNode* id = AS(init->declarator, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+            case NODE_IDENTIFIER_DECLARATOR:
+            case NODE_POINTER_DECLARATOR: {
+                const CType* t = ctype;
+                const Node*  d = init->declarator;
+
+                while (d->type == NODE_POINTER_DECLARATOR) {
+                    t = pointer_to(ctx, t);
+                    d = AS(d, PointerDeclaratorNode, NODE_POINTER_DECLARATOR)->inner;
+                }
+
+                if (d->type == NODE_FUNCTION_DECLARATOR) break;     /* int *f(void);  a prototype: no slot */
+
+                const IdentifierDeclaratorNode* id = AS(d, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+
+                if (t->kind == CT_VOID) {
+                    printf("Variable '%s' is declared void\n", id->name);
+                    exit(1);
+                }
 
                 if (symbol_lookup(ctx, id->name)) {
                     printf("Redeclaration of '%s'\n", id->name);
                     exit(1);
                 }
 
-                Operand slot = ir_alloca(ctx->current_func, ctx->current_block);
-
-                symbol_add(ctx, id->name, slot);
+                Operand slot = ir_alloca(ctx->current_func, ctx->current_block, lower_type(t->kind));
+                symbol_add(ctx, id->name, slot, t);
 
                 if (init->initializer) {
                     Operand value = lower_initializer(ctx, init->initializer);
@@ -512,7 +546,7 @@ static Operand lower_var(LoweringContext* ctx, const Node* node) {
         exit(1);
     }
 
-    return ir_load(ctx->current_func, ctx->current_block, sym->addr);
+    return ir_load(ctx->current_func, ctx->current_block, sym->addr, IR_I32);
 }
 
 /* Where something you can assign to is stored: its ADDRESS, not its value.
@@ -587,7 +621,7 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
             Operand addr    = lower_lvalue(ctx, unary->operand);
             IrOp    add_sub = (op == OP_PRE_INC || op == OP_POST_INC) ? IR_ADD : IR_SUB;
 
-            Operand old_v = ir_load(f, b, addr);
+            Operand old_v = ir_load(f, b, addr,IR_I1);
             Operand new_v = ir_binop(f, b, add_sub, old_v, ir_imm(1));
             ir_store(b, new_v, addr);
 
@@ -653,7 +687,7 @@ static Operand lower_logical(LoweringContext* ctx, const Node* node) {
     IrBlock* false_b = new_block(f, "logic.false", n);
     IrBlock* end_b   = new_block(f, "logic.end", n);
 
-    Operand slot = ir_alloca(f, ctx->current_block);
+    Operand slot = ir_alloca(f, ctx->current_block, IR_I32);
 
     lower_cond(ctx, node, true_b, false_b);
 
@@ -664,7 +698,7 @@ static Operand lower_logical(LoweringContext* ctx, const Node* node) {
     ir_br(false_b, end_b);
 
     ctx->current_block = end_b;
-    return ir_load(f, end_b, slot);
+    return ir_load(f, end_b, slot, IR_I32);
 }
 
 /* x = v   ->  store i32 v, ptr <slot of x>
@@ -685,7 +719,7 @@ static Operand lower_assign(LoweringContext* ctx, const Node* node) {
 
     if (assign->op != OP_ASSIGN) {
         IrOp op = lower_operator(compound_to_binary(assign->op));
-        Operand current = ir_load(ctx->current_func, ctx->current_block, addr);
+        Operand current = ir_load(ctx->current_func, ctx->current_block, addr, IR_I32);
         value = ir_binop(ctx->current_func, ctx->current_block, op, current, value);
     }
 
@@ -745,22 +779,25 @@ static Operand lower_call(LoweringContext* ctx, const Node* node) {
 
 /* helpers implementation */
 
-static IrType lower_type(TypeKeyword t) {
+/* C type -> IR type. Every pointer is just ptr: the IR does not know what it points to */
+static IrType lower_type(CTypeKind t) {
     switch (t) {
-        case TK_INT:  return IR_I32;
-        case TK_VOID: return IR_VOID;
+        case CT_INT:  return IR_I32;
+        case CT_VOID: return IR_VOID;
+        case CT_PTR:  return IR_PTR;
         default:
             fprintf(stderr, "Unsupported type: %d\n", t);
             exit(EXIT_FAILURE);
     }
 }
 
-/* The type the specifiers name. For now: exactly one TypeSpecifier (int or void),
+/* The C type the specifiers (the keywords before a name) give: int x -> int, void f() -> void.
+ * For now: exactly one TypeSpecifier (int or void),
  * or none at all, which means int (implicit int, like legacy()). */
-static IrType type_from_specifiers(const LinkedList* specifiers) {
+static const CType* ctype_from_specifiers(const LinkedList* specifiers) {
     const Node* first = specifiers ? specifiers->head : NULL;
 
-    if (!first) return IR_I32;
+    if (!first) return &ty_int;
 
     if (first->next) {
         fprintf(stderr, "Only one type specifier is supported\n");
@@ -768,7 +805,19 @@ static IrType type_from_specifiers(const LinkedList* specifiers) {
     }
 
     const TypeSpecifierNode* spec = AS(first, TypeSpecifierNode, NODE_TYPE_SPECIFIER);
-    return lower_type(spec->keyword);
+
+    switch (spec->keyword) {
+        case TK_INT:  return &ty_int;
+        case TK_VOID: return &ty_void;
+        default:
+            fprintf(stderr, "Unsupported type: %d\n", spec->keyword);
+            exit(EXIT_FAILURE);
+    }
+}
+
+/* the same, as an IR type: int -> i32, void -> void */
+static IrType type_from_specifiers(const LinkedList* specifiers) {
+    return lower_type(ctype_from_specifiers(specifiers)->kind);
 }
 
 /* f() and f(void) take no parameters; anything else has parameters */
@@ -855,7 +904,7 @@ static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name) {
     return NULL;
 }
 
-static void symbol_add(LoweringContext* ctx, const char* name, Operand addr) {
+static void symbol_add(LoweringContext* ctx, const char* name, Operand addr, const CType* type) {
     Symbol* s = calloc(1, sizeof(Symbol));
     if (!s) {
         printf("Calloc failed on line: %d in file: %s", __LINE__, __FILE__);
@@ -864,6 +913,7 @@ static void symbol_add(LoweringContext* ctx, const char* name, Operand addr) {
 
     s->name = name;
     s->addr = addr;
+    s->type = type;     /* borrowed: not freed with the symbol */
     s->next = ctx->locals;
     ctx->locals = s;
 }
@@ -878,4 +928,36 @@ static void symbols_free(LoweringContext* ctx) {
     }
 
     ctx->locals = NULL;
+}
+
+/* C types implementation */
+
+/* a new box: a pointer to base.   int *p:  pointer_to(int) -> [pointer] -> [int] */
+static const CType* pointer_to(LoweringContext* ctx, const CType* base) {
+    CType* t = calloc(1, sizeof(CType));
+    if (!t) {
+        printf("Calloc failed on line: %d in file: %s", __LINE__, __FILE__);
+        exit(1);
+    }
+
+    t->kind = CT_PTR;
+    t->base = base;              /* what it points to */
+    t->next = ctx->types;        /* remember it, so types_free can free it */
+    ctx->types = t;
+
+    return t;
+}
+
+/* Frees every box pointer_to made. Only at the end of lower_program, not with the
+ * symbols of each function: other types may point to a box (the type of &p points to p's). */
+static void types_free(LoweringContext* ctx) {
+    CType* t = ctx->types;
+
+    while (t) {
+        CType* next = t->next;
+        free(t);
+        t = next;
+    }
+
+    ctx->types = NULL;
 }

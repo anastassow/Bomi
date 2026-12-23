@@ -67,7 +67,8 @@ int ir_block_terminated(const IrBlock* b) {
 Operand ir_imm(long value) {
     Operand op = {
         .kind = OPD_IMM,
-        .imm = value
+        .imm = value,
+        .type = IR_I32
     };
 
     return op;
@@ -76,15 +77,17 @@ Operand ir_imm(long value) {
 Operand ir_none(void) {
     Operand op = {
         .kind = OPD_NONE,
+        .type = IR_VOID
     };
 
     return op;
 }
 
-Operand ir_vreg(int vreg_next) {
+Operand ir_vreg(int vreg_next, IrType type) {
     Operand op = {
         .kind = OPD_VREG,
-        .vreg = vreg_next
+        .vreg = vreg_next,
+        .type = type
     };
 
     return op;
@@ -92,7 +95,7 @@ Operand ir_vreg(int vreg_next) {
 
 /* The next parameter of f, the value the caller passed: %v0, then %v1, ...
  * They must come before any instruction, so that parameter I is always %vI. */
-Operand ir_param(IrFunc* f) {
+Operand ir_param(IrFunc* f, IrType type, const char* name) {
     if (!f) {
         printf("Invalid function\n");
         exit(1);
@@ -103,9 +106,17 @@ Operand ir_param(IrFunc* f) {
         exit(1);
     }
 
-    f->nparams++;
+    f->params = realloc(f->params, sizeof(IrParams) * ++f->nparams);
+    CHECK_ALLOC(f->params);
 
-    return ir_vreg(f->next_vreg++);
+    IrParams* param = &f->params[f->nparams - 1];
+    param->type = type;
+
+    size_t len = strlen(name);
+    ALLOCATE_MEMORY_FOR_STRINGS(len, param->name);
+    strcpy(param->name, name);
+
+    return ir_vreg(f->next_vreg++, type);
 }
 
 /* Allocates a whole instruction of size bytes, sets its header (op, type, dest)
@@ -144,7 +155,7 @@ Operand ir_binop(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r) {
     instr->lhs = l;
     instr->rhs = r;
 
-    return ir_vreg(instr->base.dest);
+    return ir_vreg(instr->base.dest, IR_I32);
 }
 
 void ir_ret(IrBlock* b, Operand v) {
@@ -159,21 +170,23 @@ void ir_ret(IrBlock* b, Operand v) {
     instr->value = v;
 }
 
-/* %vN = alloca i32  -> returns %vN, a pointer to a fresh stack slot */
-Operand ir_alloca(IrFunc* f, IrBlock* b) {
+/* %vN = alloca <type>  -> returns %vN, a pointer to a fresh stack slot
+ * type is what goes IN the slot (i32 for int x, ptr for int *p);
+ * %vN itself is always a ptr: the slot's address */
+Operand ir_alloca(IrFunc* f, IrBlock* b, IrType type) {
     if (!f || !b) {
         printf("Invalid function or block\n");
         exit(1);
     }
 
-    IrAllocaInstr* instr = ir_instr_append(b, IR_ALLOCA, IR_I32, f->next_vreg++, sizeof *instr);
-    instr->allocated = IR_I32;
+    IrAllocaInstr* instr = ir_instr_append(b, IR_ALLOCA, IR_PTR, f->next_vreg++, sizeof *instr);
+    instr->allocated = type;
 
-    return ir_vreg(instr->base.dest);
+    return ir_vreg(instr->base.dest, IR_PTR);
 }
 
 /* %vN = load i32, ptr addr  -> returns %vN, the value stored at addr */
-Operand ir_load(IrFunc* f, IrBlock* b, Operand addr) {
+Operand ir_load(IrFunc* f, IrBlock* b, Operand addr, IrType type) {
     if (!f || !b) {
         printf("Invalid function or block\n");
         exit(1);
@@ -187,7 +200,7 @@ Operand ir_load(IrFunc* f, IrBlock* b, Operand addr) {
     IrLoadInstr* instr = ir_instr_append(b, IR_LOAD, IR_I32, f->next_vreg++, sizeof *instr);
     instr->addr = addr;
 
-    return ir_vreg(instr->base.dest);
+    return ir_vreg(instr->base.dest, type);
 }
 
 /* store i32 value, ptr addr  -> no result */
@@ -228,7 +241,7 @@ Operand ir_icmp(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r) {
     instr->lhs = l;
     instr->rhs = r;
 
-    return ir_vreg(instr->base.dest);
+    return ir_vreg(instr->base.dest, IR_I1);
 }
 
 /* %vN = zext i1 v to i32  -> returns %vN, the int 0 or 1 */
@@ -246,7 +259,7 @@ Operand ir_zext(IrFunc* f, IrBlock* b, Operand v) {
     IrCastInstr* instr = ir_instr_append(b, IR_ZEXT, IR_I32, f->next_vreg++,sizeof *instr);
     instr->value = v;
 
-    return ir_vreg(instr->base.dest);
+    return ir_vreg(instr->base.dest, IR_I32);
 }
 
 /* br label %target */
@@ -318,7 +331,7 @@ Operand ir_call(IrFunc* f, IrBlock* b, IrType type, const char* callee, Operand*
 
     instr->nargs = nargs;
 
-    return dest == -1 ? ir_none() : ir_vreg(dest);
+    return dest == -1 ? ir_none() : ir_vreg(dest, type);
 }
 
 static const char* ir_op_to_string(IrOp op) {
@@ -350,6 +363,7 @@ static const char* ir_type_to_string(IrType t) {
         case IR_VOID: return "void";
         case IR_I32:  return "i32";
         case IR_I1:   return "i1";
+        case IR_PTR:  return "ptr";
         default:      return "unknown";
     }
 }
