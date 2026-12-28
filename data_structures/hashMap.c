@@ -1,6 +1,7 @@
 #include "hashMap.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <strings.h>
 
 #define INITIAL_CAPACITY 10;
 
@@ -31,6 +32,31 @@ static uint64_t hash(const char* key) {
     return h;
 }
 
+static void grow(HashMap* m) {
+    size_t  new_capacity = m->capacity * 2;
+    Entry** new_buckets  = calloc(new_capacity, sizeof(Entry*));
+    if (!new_buckets) {
+        printf("Out of memory\n");
+        exit(1);
+    }
+
+    for (size_t i = 0; i < m->capacity; i++) {
+        Entry* e = m->buckets[i];
+        while (e) {
+            Entry* next = e->next;
+            size_t b    = e->hash & (new_capacity - 1);
+            e->next        = new_buckets[b];
+            new_buckets[b] = e;
+            e = next;
+        }
+    }
+
+    free(m->buckets);
+    m->buckets  = new_buckets;
+    m->capacity = new_capacity;
+}
+
+
 HashMap* new_map(void) {
     HashMap* m = malloc(sizeof(HashMap));
     if (!m) {
@@ -45,6 +71,63 @@ HashMap* new_map(void) {
         printf("Out of memory\n");
         exit(1);
     }
+
+    return m;
 }
 
-HashMap* map_get(const HashMap* m, const char* key) {}
+void* map_put(HashMap* m, const char* key, void* value) {
+    uint64_t h = hash(key);
+    size_t i = h & (m->capacity - 1);
+    m->buckets[i];
+
+    for (Entry* e = m->buckets[i]; e; e = e->next) {
+        if (e->hash == h && strcmp(e->key, key) == 0)
+            return e->value;
+    }
+
+    if ((m->used + 1) * 4 > m->capacity * 3) {
+        grow(m);
+        i = h & (m->capacity - 1);
+    }
+
+    Entry* e = malloc(sizeof(Entry));
+    if (!e) {
+        printf("Out of memory\n");
+        exit(1);
+    }
+    e->key   = key;
+    e->hash  = h;
+    e->value = value;
+    e->next  = m->buckets[i];
+    m->buckets[i] = e;
+    m->used++;
+
+    return NULL;
+}
+
+void* map_get(const HashMap* m, const char* key) {
+    uint64_t h = hash(key);
+    size_t i = h & (m->capacity - 1);
+
+    for (Entry* e = m->buckets[i]; e; e = e->next) {
+        if (e->hash == h && strcmp(e->key, key) == 0)
+            return e->value;
+    }
+
+    return NULL;
+}
+
+void map_free(HashMap* m) {
+    if (!m) return;
+
+    for (size_t i = 0; i < m->capacity; i++) {
+        Entry* e = m->buckets[i];
+        while (e) {
+            Entry* next = e->next;
+            free(e);
+            e = next;
+        }
+    }
+    free(m->buckets);
+    free(m);
+}
