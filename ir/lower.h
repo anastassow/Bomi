@@ -14,7 +14,6 @@ typedef struct {
     IrFunc* current_func;
     IrBlock* current_block;
     Symbol* locals;        /* variables of current_func, newest first */
-    CType*  types;         /* every [pointer] box made, freed at the end of lower_program */
 } LoweringContext;
 
 IrProgram* lower_program(const Node* program_root);
