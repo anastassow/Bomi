@@ -73,6 +73,17 @@ SEMANTIC ANALYSIS
             function type (CT_FUNC)
             expressions have no C type yet (a ctype on each node): needed
             for & *, and for ++ -- on a pointer
+            no type checks: with int x, int *p, int **q, these compile,
+            where C gives an error: p = x   x = p   q = p   p = 1   p * 2
+            they need the ctype above first, then a check at each node:
+              assignment   the same type, or a pointer = 0
+              + -          pointer + int, pointer - pointer; not p + p
+              * / % & | ^ << >>   ints only
+              unary *      a pointer only
+              return       a value of the function's type
+              calls        the number and the types of the arguments
+            "Expression is not assignable" and "Void function ... cannot
+            return a value" are checked in the lowering: they belong here
             for (int i = 0; ...) will need its own scope, once it parses
 
 
