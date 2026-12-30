@@ -35,7 +35,6 @@ static Operand lower_call(LoweringContext* ctx, const Node* node);
 
 /* helpers */
 static IrType  lower_type(CTypeKind t);
-static const CType* ctype_from_specifiers(const LinkedList* specifiers);
 static IrType  type_from_specifiers(const LinkedList* specifiers);
 static int     has_parameters(const FunctionDeclaratorNode* fdecl);
 static IrOp    lower_operator(Op op);
@@ -48,16 +47,6 @@ static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name);
 static void    symbol_add(LoweringContext* ctx, const char* name, Operand addr, const CType* type);
 static void    symbols_free(LoweringContext* ctx);
 
-/* C types */
-static const CType* pointer_to(LoweringContext* ctx, const CType* base);
-static void         types_free(LoweringContext* ctx);
-
-/* The C types the keywords name. They point to nothing, so they never differ:
- * one of each is enough, and every int variable shares ty_int.
- * Which one a variable gets is read from its keyword (ctype_from_specifiers). */
-static const CType ty_void = { .kind = CT_VOID, .base = NULL };
-static const CType ty_int  = { .kind = CT_INT,  .base = NULL };
-
 /* declarations implementation */
 
 IrProgram* lower_program(const Node* root) {
@@ -67,15 +56,14 @@ IrProgram* lower_program(const Node* root) {
         .program = ir_program_new(),
         .current_func = NULL,
         .current_block = NULL,
-        .locals = NULL,
-        .types = NULL
+        .locals = NULL
     };
 
     list_for_each(declaration, unit->declarations) {
         lower_global(&ctx, declaration);
     }
 
-    types_free(&ctx);
+    types_free();       /* every [pointer] box pointer_to made (analysis/ctype.c) */
 
     return ctx.program;
 }
@@ -210,7 +198,7 @@ static void lower_declaration(LoweringContext* ctx, const Node* node) {
                 const Node*  d = init->declarator;
 
                 while (d->type == NODE_POINTER_DECLARATOR) {
-                    t = pointer_to(ctx, t);
+                    t = pointer_to(t);
                     d = AS(d, PointerDeclaratorNode, NODE_POINTER_DECLARATOR)->inner;
                 }
 
@@ -791,30 +779,6 @@ static IrType lower_type(CTypeKind t) {
     }
 }
 
-/* The C type the specifiers (the keywords before a name) give: int x -> int, void f() -> void.
- * For now: exactly one TypeSpecifier (int or void),
- * or none at all, which means int (implicit int, like legacy()). */
-static const CType* ctype_from_specifiers(const LinkedList* specifiers) {
-    const Node* first = specifiers ? specifiers->head : NULL;
-
-    if (!first) return &ty_int;
-
-    if (first->next) {
-        fprintf(stderr, "Only one type specifier is supported\n");
-        exit(EXIT_FAILURE);
-    }
-
-    const TypeSpecifierNode* spec = AS(first, TypeSpecifierNode, NODE_TYPE_SPECIFIER);
-
-    switch (spec->keyword) {
-        case TK_INT:  return &ty_int;
-        case TK_VOID: return &ty_void;
-        default:
-            fprintf(stderr, "Unsupported type: %d\n", spec->keyword);
-            exit(EXIT_FAILURE);
-    }
-}
-
 /* the same, as an IR type: int -> i32, void -> void */
 static IrType type_from_specifiers(const LinkedList* specifiers) {
     return lower_type(ctype_from_specifiers(specifiers)->kind);
@@ -928,36 +892,4 @@ static void symbols_free(LoweringContext* ctx) {
     }
 
     ctx->locals = NULL;
-}
-
-/* C types implementation */
-
-/* a new box: a pointer to base.   int *p:  pointer_to(int) -> [pointer] -> [int] */
-static const CType* pointer_to(LoweringContext* ctx, const CType* base) {
-    CType* t = calloc(1, sizeof(CType));
-    if (!t) {
-        printf("Calloc failed on line: %d in file: %s", __LINE__, __FILE__);
-        exit(1);
-    }
-
-    t->kind = CT_PTR;
-    t->base = base;              /* what it points to */
-    t->next = ctx->types;        /* remember it, so types_free can free it */
-    ctx->types = t;
-
-    return t;
-}
-
-/* Frees every box pointer_to made. Only at the end of lower_program, not with the
- * symbols of each function: other types may point to a box (the type of &p points to p's). */
-static void types_free(LoweringContext* ctx) {
-    CType* t = ctx->types;
-
-    while (t) {
-        CType* next = t->next;
-        free(t);
-        t = next;
-    }
-
-    ctx->types = NULL;
 }

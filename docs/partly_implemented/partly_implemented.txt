@@ -48,10 +48,43 @@ TYPES
 
 DECLARATIONS
   Declarations must come before statements in a block (C89).
-  No scopes yet: a name declared again in an inner block is a
-  "Redeclaration", where C allows it.
-  Global variables and prototypes are dropped: using a global gives
-  "Use of undeclared variable".
+  The analysis has scopes, but the lowering still keeps one list of names
+  per function: a name declared again in an inner block is still a
+  "Redeclaration" there, where C allows it.
+  Global variables and prototypes are dropped by the lowering: using a
+  global gives "Use of undeclared variable" (the analysis finds it).
+
+
+SEMANTIC ANALYSIS
+  analysis/: one walk over the AST, between the parser and the lowering.
+  done      scopes: a stack of hash tables, innermost on top: the file,
+            each function (its parameters and body share one), each { }
+            a Symbol for each variable and parameter, with its C type
+            (int, int *p, int **q ...), set on its declarator (sym)
+            each name that is used gets the Symbol it means (sym), searched
+            from the innermost scope out to the file scope
+            errors: "Use of undeclared variable" (also after its block has
+            ended), "Redeclaration" (only in the same scope),
+            "Variable ... is declared void"
+  missing   the lowering does not read sym yet: it keeps its own list, so
+            the scopes only show in the errors above (see DECLARATIONS)
+            functions have no Symbols: calls and prototypes are not
+            checked, a call to an undeclared function compiles; needs a
+            function type (CT_FUNC)
+            expressions have no C type yet (a ctype on each node): needed
+            for & *, and for ++ -- on a pointer
+            no type checks: with int x, int *p, int **q, these compile,
+            where C gives an error: p = x   x = p   q = p   p = 1   p * 2
+            they need the ctype above first, then a check at each node:
+              assignment   the same type, or a pointer = 0
+              + -          pointer + int, pointer - pointer; not p + p
+              * / % & | ^ << >>   ints only
+              unary *      a pointer only
+              return       a value of the function's type
+              calls        the number and the types of the arguments
+            "Expression is not assignable" and "Void function ... cannot
+            return a value" are checked in the lowering: they belong here
+            for (int i = 0; ...) will need its own scope, once it parses
 
 
 CONSTANTS

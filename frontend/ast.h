@@ -69,7 +69,7 @@ typedef struct { Node base; struct LinkedList* specifiers; Node* declarator; }  
 typedef struct { Node base; TypeKeyword keyword; }                                                  TypeSpecifierNode;
 
 // declarators
-typedef struct { Node base; char* name; }                                   IdentifierDeclaratorNode;
+typedef struct { Node base; char* name; struct Symbol* sym; }               IdentifierDeclaratorNode;
 typedef struct { Node base; struct LinkedList* parameters; Node* inner; }   FunctionDeclaratorNode;
 typedef struct { Node base; Node* inner; }                                  PointerDeclaratorNode;   /* one '*': a pointer to what inner declares */
 
@@ -82,7 +82,7 @@ typedef struct { Node base; Node* expression_statement_1; Node* expression_state
                 Node* expression; Node* statement;}                                         ForStatementNode;
 
 // expressions
-typedef struct { Node base; char* name; }                                                           IdentifierExpressionNode;
+typedef struct { Node base; char* name; struct Symbol* sym; }                                       IdentifierExpressionNode;
 typedef struct { Node base; long value; }                                                           IntegerConstantNode;
 typedef struct { Node base; Op op; Node* left; Node* right; }                                       BinaryExpressionNode;
 typedef struct { Node base; Op op; Node* operand; }                                                 UnaryExpressionNode;

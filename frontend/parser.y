@@ -3,6 +3,7 @@
 #include <string.h>
 #include "frontend/ast.h"
 #include "ir/lower.h"
+#include "analysis/analyze.h"
 #include "ir/ir.h"
 #include "backend/codegen.h"
 }
@@ -567,6 +568,8 @@ int main(int argc, char **argv) {
 	fclose(ast);
 	printf("%s\n", ast_path);
 
+	Symbol* symbols = analyze_program(root);
+
 	p = lower_program(root);
 
 	FILE *ll = open_output(ll_path);
@@ -580,6 +583,7 @@ int main(int argc, char **argv) {
 	printf("%s\n", s_path);
 
         free_tree(root);
+        free_symbols(symbols);
 
         ir_program_free(p);
 
