@@ -2,6 +2,7 @@
 #define SYMBOL_H
 
 #include "ctype.h"
+#include "ir/ir.h"
 
 typedef struct Symbol {
     const char*    name;   /* borrowed from the AST node, not owned */
