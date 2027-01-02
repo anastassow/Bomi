@@ -42,11 +42,6 @@ static Op      compound_to_binary(Op op);
 static IrBlock* new_block(IrFunc* f, const char* prefix, int n);
 static IrFunc* func_lookup(const LoweringContext* ctx, const char* name);
 
-/* symbol table (locals of the current function) */
-static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name);
-static void    symbol_add(LoweringContext* ctx, const char* name, Operand addr, const CType* type);
-static void    symbols_free(LoweringContext* ctx);
-
 /* declarations implementation */
 
 IrProgram* lower_program(const Node* root) {
@@ -55,8 +50,7 @@ IrProgram* lower_program(const Node* root) {
     LoweringContext ctx = {
         .program = ir_program_new(),
         .current_func = NULL,
-        .current_block = NULL,
-        .locals = NULL
+        .current_block = NULL
     };
 
     list_for_each(declaration, unit->declarations) {
@@ -117,8 +111,6 @@ static void lower_function(LoweringContext* ctx, const Node* node) {
         ir_ret(ctx->current_block,
                ret_type == IR_VOID ? ir_none() : ir_imm(0));
     }
-
-    symbols_free(ctx);
 }
 
 /* int f(int a, int b)  ->  define i32 @f(i32 %v0, i32 %v1)
@@ -141,34 +133,34 @@ static void lower_parameters(LoweringContext* ctx, const FunctionDeclaratorNode*
             exit(1);
         }
 
-        const IdentifierDeclaratorNode* id = AS(param->declarator, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
-
-        // for now only int
-        IrType type = type_from_specifiers(param->specifiers);
-        if (type != IR_I32) {
-            printf("Parameter '%s' of '%s' must be an int\n", id->name, f->name);
-            exit(1);
+        Node* d = param->declarator;
+        while (d->type == NODE_POINTER_DECLARATOR) {
+            d = AS(d, PointerDeclaratorNode, NODE_POINTER_DECLARATOR)->inner;
         }
 
-        ir_param(f, type, id->name);
+        const IdentifierDeclaratorNode* id = AS(d, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
+
+        ir_param(f, lower_type(id->sym->type->kind), id->name);
     }
 
     /* The same list again, in the same order: item i is parameter i.
-     * f->params[i] has its name and IR type (i32); its C type is only in the AST. */
+     * f->params[i] has its name and IR type (i32); its C type is in the analysis's Symbol. */
     int i = 0;
 
     list_for_each(item, fdecl->parameters) {
         const ParameterDeclarationNode* decl  = AS(item, ParameterDeclarationNode, NODE_PARAMETER_DECLARATION);
         const IrParams*                 param = &f->params[i];
 
-        if (symbol_lookup(ctx, param->name)) {
-            printf("Redeclaration of '%s'\n", param->name);
-            exit(1);
-        }
-
         Operand slot = ir_alloca(f, b, param->type);
         ir_store(b, ir_vreg(i, param->type), slot);
-        symbol_add(ctx, param->name, slot, ctype_from_specifiers(decl->specifiers));
+
+        Node* d = decl->declarator;
+        while (d->type == NODE_POINTER_DECLARATOR) {
+            d = AS(d, PointerDeclaratorNode, NODE_POINTER_DECLARATOR)->inner;
+        }
+
+        /* the analysis made the Symbol; the lowering adds where it lives */
+        AS(d, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR)->sym->addr = slot;
 
         i++;
     }
@@ -194,30 +186,16 @@ static void lower_declaration(LoweringContext* ctx, const Node* node) {
 
             case NODE_IDENTIFIER_DECLARATOR:
             case NODE_POINTER_DECLARATOR: {
-                const CType* t = ctype;
-                const Node*  d = init->declarator;
 
+                Node* d = init->declarator;
                 while (d->type == NODE_POINTER_DECLARATOR) {
-                    t = pointer_to(t);
                     d = AS(d, PointerDeclaratorNode, NODE_POINTER_DECLARATOR)->inner;
                 }
 
-                if (d->type == NODE_FUNCTION_DECLARATOR) break;     /* int *f(void);  a prototype: no slot */
-
                 const IdentifierDeclaratorNode* id = AS(d, IdentifierDeclaratorNode, NODE_IDENTIFIER_DECLARATOR);
 
-                if (t->kind == CT_VOID) {
-                    printf("Variable '%s' is declared void\n", id->name);
-                    exit(1);
-                }
-
-                if (symbol_lookup(ctx, id->name)) {
-                    printf("Redeclaration of '%s'\n", id->name);
-                    exit(1);
-                }
-
-                Operand slot = ir_alloca(ctx->current_func, ctx->current_block, lower_type(t->kind));
-                symbol_add(ctx, id->name, slot, t);
+                Operand slot = ir_alloca(ctx->current_func, ctx->current_block, lower_type(id->sym->type->kind));
+                id->sym->addr = slot;     /* the analysis made the Symbol; the lowering adds where it lives */
 
                 if (init->initializer) {
                     Operand value = lower_initializer(ctx, init->initializer);
@@ -528,13 +506,13 @@ static Operand lower_expr(LoweringContext* ctx, const Node* node) {
 static Operand lower_var(LoweringContext* ctx, const Node* node) {
     const IdentifierExpressionNode* ie = AS(node, IdentifierExpressionNode, NODE_IDENTIFIER);
 
-    const Symbol* sym = symbol_lookup(ctx, ie->name);
-    if (!sym) {
-        printf("Use of undeclared variable '%s'\n", ie->name);
+    const Symbol* sym = ie->sym;      /* the analysis found it */
+    if (sym->addr.kind == OPD_NONE) {
+        printf("Global variable '%s' is not supported yet\n", ie->name);   /* the lowering skips globals: no slot */
         exit(1);
     }
 
-    return ir_load(ctx->current_func, ctx->current_block, sym->addr, IR_I32);
+    return ir_load(ctx->current_func, ctx->current_block, sym->addr, lower_type(ie->sym->type->kind));
 }
 
 /* Where something you can assign to is stored: its ADDRESS, not its value.
@@ -553,9 +531,9 @@ static Operand lower_lvalue(LoweringContext* ctx, const Node* node) {
 
             const IdentifierExpressionNode* ie = AS(node, IdentifierExpressionNode, NODE_IDENTIFIER);
 
-            const Symbol* sym = symbol_lookup(ctx, ie->name);
-            if (!sym) {
-                printf("Use of undeclared variable '%s'\n", ie->name);
+            const Symbol* sym = ie->sym;      /* the analysis found it */
+            if (sym->addr.kind == OPD_NONE) {
+                printf("Global variable '%s' is not supported yet\n", ie->name);   /* the lowering skips globals: no slot */
                 exit(1);
             }
             return sym->addr;
@@ -609,7 +587,10 @@ static Operand lower_unary(LoweringContext* ctx, const Node* node) {
             Operand addr    = lower_lvalue(ctx, unary->operand);
             IrOp    add_sub = (op == OP_PRE_INC || op == OP_POST_INC) ? IR_ADD : IR_SUB;
 
-            Operand old_v = ir_load(f, b, addr,IR_I1);
+            const IdentifierExpressionNode* ie = AS(unary->operand, IdentifierExpressionNode, NODE_IDENTIFIER);
+            IrType t = lower_type(ie->sym->type->kind);
+
+            Operand old_v = ir_load(f, b, addr, t);
             Operand new_v = ir_binop(f, b, add_sub, old_v, ir_imm(1));
             ir_store(b, new_v, addr);
 
@@ -856,40 +837,4 @@ static IrFunc* func_lookup(const LoweringContext* ctx, const char* name) {
     }
 
     return NULL;
-}
-
-/* symbol table implementation */
-
-static Symbol* symbol_lookup(const LoweringContext* ctx, const char* name) {
-    for (Symbol* s = ctx->locals; s; s = s->next) {
-        if (strcmp(s->name, name) == 0) return s;
-    }
-
-    return NULL;
-}
-
-static void symbol_add(LoweringContext* ctx, const char* name, Operand addr, const CType* type) {
-    Symbol* s = calloc(1, sizeof(Symbol));
-    if (!s) {
-        printf("Calloc failed on line: %d in file: %s", __LINE__, __FILE__);
-        exit(1);
-    }
-
-    s->name = name;
-    s->addr = addr;
-    s->type = type;     /* borrowed: not freed with the symbol */
-    s->next = ctx->locals;
-    ctx->locals = s;
-}
-
-static void symbols_free(LoweringContext* ctx) {
-    Symbol* s = ctx->locals;
-
-    while (s) {
-        Symbol* next = s->next;
-        free(s);
-        s = next;
-    }
-
-    ctx->locals = NULL;
 }

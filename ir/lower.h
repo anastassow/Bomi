@@ -13,7 +13,6 @@ typedef struct {
     IrProgram* program;
     IrFunc* current_func;
     IrBlock* current_block;
-    Symbol* locals;        /* variables of current_func, newest first */
 } LoweringContext;
 
 IrProgram* lower_program(const Node* program_root);
