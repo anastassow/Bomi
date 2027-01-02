@@ -1,0 +1,73 @@
+TO BE IMPLEMENTED
+=================
+
+What is still to do, one line each. Delete a line when it is done.
+What works only in part is in partly_implemented/partly_implemented.txt.
+
+
+ANALYSIS
+  - Give every expression a C type (a ctype on its node), so the lowering reads the type from the node and not from a variable's Symbol.
+  - Give functions Symbols with a function type (CT_FUNC: the return type and the parameter types).
+  - Report a call to a function that was never declared as an error, as C99 does.
+  - Check that a call has the right number and the right types of arguments.
+  - Check the types at each node: p = x, x = p, q = p, p = 1, p + q, 1 - p, p * 2 and arithmetic on void* are errors.
+  - Move "Expression is not assignable" and "Void function cannot return a value" from the lowering into the analysis.
+  - Mark where a value changes type, like the 0 in p = 0 that becomes a null pointer (clang calls this an implicit cast).
+  - Make a function that returns a pointer (int *f()) work: today it stops on an assert in analyze_function.
+  - Give for (int i = 0; ...) its own scope once the parser accepts it.
+  - Decide about implicit int (no type keyword means int): C89 allows it, C99 makes it an error.
+
+
+LOWERING: TYPES THAT ARE STILL FIXED
+  - lower_function takes the return type from the type keyword only, so the * in int *f() is lost: take it from the function's Symbol.
+  - lower_call guesses int for a function defined further down: take the return type from the function's Symbol.
+  - x += v loads x as an int (IR_I32): load it with x's own type.
+  - An assignment loads and stores with the left side's type, and the right side is converted to that type.
+  - if (p), while (p) and !p compare with an i32 0: a pointer must be compared with null.
+  - p = 0 must store null, not an i32 0.
+  - lower_var, x++ and x += v find the type through ie->sym, which works only for a plain variable: use the expression's ctype.
+  - The ctype at the top of lower_declaration is no longer used: delete it.
+
+
+LOWERING: OTHER
+  - A prototype inside a function that returns a pointer (int *f(void);) stops on an assert in lower_declaration.
+  - The walk down through the * to a declarator's name is written three times in lower.c: make it one helper.
+  - Global variables get no slot, so using one says "Global variable ... is not supported yet".
+  - Prototypes are dropped: the lowering does not use them.
+
+
+POINTERS
+  - Add a null constant to the IR (ir_null) that prints as null.
+  - Add getelementptr to the IR for p + n, n + p, p - n, p++, p--, p += n and p -= n, stepping by the size of what p points to.
+  - Add i64 to the IR types, for p - q and for 64-bit indexes.
+  - p - q: turn both pointers into numbers (ptrtoint), subtract, and divide by the size of one element.
+  - p < q needs unsigned compares (ult, ugt, ule, uge): Bomi has only the signed ones.
+  - &x gives x's slot, *p loads from or stores to the address in p, and lower_lvalue must accept *p.
+  - ir_binop should refuse a ptr operand and two operands of different types, so a lowering bug stops with a clear message.
+
+
+IR
+  - ir_call accepts only an i32 or void return: allow ptr.
+  - zext always goes to i32: it needs a target type once char and long exist.
+
+
+BACK END
+  - Give each slot the size of its type: 8 bytes for a ptr, where SLOT_SIZE is 4 for every slot today.
+  - Use x registers for ptr values: loads, stores, parameters, arguments and the return value.
+  - Add getelementptr to select.c: add x9, x9, #(index * element size), or sub for a negative index.
+  - Load and store through an address held in a register, for *p, not only from a slot on sp.
+
+
+MEMORY
+  - ir_program_free does not free f->params (made by ir_param), so every function with parameters leaks.
+  - types_free runs at the end of lower_program while the Symbols still point at the types: move it into main, after free_symbols.
+
+
+DATA STRUCTURES
+  - hashMap.c: include <string.h> instead of <strings.h>, and <stdint.h> instead of <sys/_types/_size_t.h>.
+  - hashMap.c: INITIAL_CAPACITY should be 16 with no ;, because hash & (capacity - 1) reaches only 4 of the 10 buckets.
+  - hashMap.c: the line m->buckets[i]; in map_put does nothing: delete it.
+
+
+TESTS
+  - Add pointer tests that read, change and pass a pointer, so the back end's 4-byte pointers get caught.
