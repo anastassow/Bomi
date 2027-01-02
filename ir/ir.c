@@ -151,11 +151,11 @@ Operand ir_binop(IrFunc* f, IrBlock* b, IrOp op, Operand l, Operand r) {
         exit(1);
     }
 
-    IrBinopInstr* instr = ir_instr_append(b, op, IR_I32, f->next_vreg++, sizeof *instr);
+    IrBinopInstr* instr = ir_instr_append(b, op, l.type, f->next_vreg++, sizeof *instr);
     instr->lhs = l;
     instr->rhs = r;
 
-    return ir_vreg(instr->base.dest, IR_I32);
+    return ir_vreg(instr->base.dest, l.type);
 }
 
 void ir_ret(IrBlock* b, Operand v) {
@@ -164,9 +164,7 @@ void ir_ret(IrBlock* b, Operand v) {
         exit(1);
     }
 
-    IrType type = v.kind == OPD_NONE ? IR_VOID : IR_I32;
-
-    IrRetInstr* instr = ir_instr_append(b, IR_RET, type, -1, sizeof *instr);
+    IrRetInstr* instr = ir_instr_append(b, IR_RET, v.type, -1, sizeof *instr);
     instr->value = v;
 }
 
@@ -197,7 +195,7 @@ Operand ir_load(IrFunc* f, IrBlock* b, Operand addr, IrType type) {
         exit(1);
     }
 
-    IrLoadInstr* instr = ir_instr_append(b, IR_LOAD, IR_I32, f->next_vreg++, sizeof *instr);
+    IrLoadInstr* instr = ir_instr_append(b, IR_LOAD, type, f->next_vreg++, sizeof *instr);
     instr->addr = addr;
 
     return ir_vreg(instr->base.dest, type);
@@ -220,7 +218,7 @@ void ir_store(IrBlock* b, Operand value, Operand addr) {
         exit(1);
     }
 
-    IrStoreInstr* instr = ir_instr_append(b, IR_STORE, IR_I32, -1, sizeof *instr);
+    IrStoreInstr* instr = ir_instr_append(b, IR_STORE, value.type, -1, sizeof *instr);
     instr->value = value;
     instr->addr = addr;
 }
