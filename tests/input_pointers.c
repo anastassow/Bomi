@@ -1,7 +1,6 @@
-int main () {
+int main (int y, int* s) {
 
     int* x;
-    x++;
 
     return 0;
 }
