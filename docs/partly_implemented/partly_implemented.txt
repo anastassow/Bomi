@@ -16,10 +16,12 @@ UNARY OPERATORS
   done      - + ~ ! ++ -- (prefix and postfix): parser, AST, IR, ARM64
   missing   & *  parse, but lowering stops: "Unsupported unary operator"
 
-    &x    needs pointer types    the result is x's slot (its alloca), no instruction
-    *p    needs pointer types    load from (or store to) the address in p
+    &x    the result is x's slot (its alloca), no instruction
+    *p    load from (or store to) the address in p
+    both need the ARM64 to use an address held in a register, not only a slot on sp
 
-  later     ++ and -- on a pointer move one element (getelementptr), not 1
+  missing   ++ and -- on a pointer make an add on a ptr, which LLVM rejects:
+            they must move one element (getelementptr), see POINTERS
 
 
 OTHER OPERATORS
@@ -29,9 +31,13 @@ OTHER OPERATORS
 
 FUNCTIONS
   done      int and void functions, return, implicit int, parameters
+            pointer parameters (int *s): ptr in the IR, but the ARM64 still
+            passes them in w registers (32 bits)
             calls: nested, recursive, to a function defined further down
   missing   more than 8 parameters or arguments (w0 .. w7): "at most 8 are supported"
             a function not defined above: taken as int, its arguments are not checked
+            a function that returns a pointer (int *f()) stops on an assert
+            in the analysis
             printf: needs string literals, and macOS puts its extra arguments on the stack
 
 
@@ -41,18 +47,32 @@ SIZEOF AND CASTS
 
 
 TYPES
-  Only int and void. char, short, long, float, double, signed, unsigned,
-  pointers, arrays, struct, union, enum, typedef, static, const ... stop in
-  the parser with "... not supported yet".
+  int, void, and pointers to them (int *p, int **q).
+  char, short, long, float, double, signed, unsigned, arrays, struct,
+  union, enum, typedef, static, const ... stop in the parser with
+  "... not supported yet".
+
+
+POINTERS
+  done      int *p, int **q as local variables and as parameters: the
+            analysis gives them their C type, the IR gives them ptr
+            (alloca ptr, load ptr, store ptr)
+  missing   & and *: see UNARY OPERATORS
+            p + 1, p - 1, p++, p--: an add on a ptr, which LLVM rejects;
+            they need getelementptr
+            if (p), while (p), !p: compared with an i32 0, which LLVM
+            rejects; they need null
+            int *f(void); inside a function stops on an assert in the lowering
+            the ARM64 reads no IR types: a pointer gets a 4-byte slot and
+            w registers (see BACKEND)
 
 
 DECLARATIONS
   Declarations must come before statements in a block (C89).
-  The analysis has scopes, but the lowering still keeps one list of names
-  per function: a name declared again in an inner block is still a
-  "Redeclaration" there, where C allows it.
+  Each variable's slot is kept in its Symbol, so a name can be declared
+  again in an inner block, as C allows.
   Global variables and prototypes are dropped by the lowering: using a
-  global gives "Use of undeclared variable" (the analysis finds it).
+  global gives "Global variable 'g' is not supported yet".
 
 
 SEMANTIC ANALYSIS
@@ -66,9 +86,9 @@ SEMANTIC ANALYSIS
             errors: "Use of undeclared variable" (also after its block has
             ended), "Redeclaration" (only in the same scope),
             "Variable ... is declared void"
-  missing   the lowering does not read sym yet: it keeps its own list, so
-            the scopes only show in the errors above (see DECLARATIONS)
-            functions have no Symbols: calls and prototypes are not
+            the lowering reads sym: it keeps each variable's slot in its
+            Symbol (addr) and loads a variable with its C type
+  missing   functions have no Symbols: calls and prototypes are not
             checked, a call to an undeclared function compiles; needs a
             function type (CT_FUNC)
             expressions have no C type yet (a ctype on each node): needed
@@ -102,3 +122,5 @@ COMMENTS
 BACKEND
   A function's stack frame can be at most 4095 bytes: one 4-byte slot per
   IR value, so a long main runs out ("frame_layout: ... at most 4095").
+  The ARM64 reads no IR types: every slot is 4 bytes and every register a
+  w register (32 bits), so a pointer (8 bytes) does not fit.
