@@ -391,7 +391,7 @@ void ir_print(const IrProgram* p, FILE* out) {
 
         for (int i = 0; i < f->nparams; i++) {
             if (i > 0) fprintf(out, ", ");
-            fprintf(out, "i32 %%v%d", i);
+            fprintf(out, "%s %%v%d", ir_type_to_string(f->params[i].type), i);
         }
 
         fprintf(out, ") {\n");
@@ -422,7 +422,7 @@ void ir_print(const IrProgram* p, FILE* out) {
                     case IR_RET: {
                         const IrRetInstr* ret = container_of(instr, IrRetInstr, base);
                         if (ret->value.kind == OPD_NONE) {
-                            fprintf(out, "  ret void");
+                            fprintf(out, "  ret %s", ty);       /* void: ir_none() has type void */
                         } else {
                             fprintf(out, "  ret %s ", ty);
                             ir_print_operand(ret->value, out);
@@ -440,7 +440,8 @@ void ir_print(const IrProgram* p, FILE* out) {
 
                     case IR_LOAD: {
                         const IrLoadInstr* load = container_of(instr, IrLoadInstr, base);
-                        fprintf(out, "  %%v%d = load %s, ptr ", instr->dest, ty);
+                        fprintf(out, "  %%v%d = load %s, %s ", instr->dest, ty,
+                                ir_type_to_string(load->addr.type));
                         ir_print_operand(load->addr, out);
                         break;
                     }
@@ -449,7 +450,7 @@ void ir_print(const IrProgram* p, FILE* out) {
                         const IrStoreInstr* store = container_of(instr, IrStoreInstr, base);
                         fprintf(out, "  store %s ", ty);
                         ir_print_operand(store->value, out);
-                        fprintf(out, ", ptr ");
+                        fprintf(out, ", %s ", ir_type_to_string(store->addr.type));
                         ir_print_operand(store->addr, out);
                         break;
                     }
@@ -459,7 +460,9 @@ void ir_print(const IrProgram* p, FILE* out) {
                     case IR_ICMP_SLE: case IR_ICMP_SGE: {
                         const IrBinopInstr* cmp = container_of(instr, IrBinopInstr, base);
 
-                        fprintf(out, "  %%v%d = %s i32 ", instr->dest, ir_op_to_string(instr->op));
+                        /* the instruction's type is the result (i1); the operands have their own */
+                        fprintf(out, "  %%v%d = %s %s ", instr->dest, ir_op_to_string(instr->op),
+                                ir_type_to_string(cmp->lhs.type));
                         ir_print_operand(cmp->lhs, out);
                         fprintf(out, ", ");
                         ir_print_operand(cmp->rhs, out);
@@ -468,7 +471,7 @@ void ir_print(const IrProgram* p, FILE* out) {
 
                     case IR_ZEXT: {
                         const IrCastInstr* zext = container_of(instr, IrCastInstr, base);
-                        fprintf(out, "  %%v%d = zext i1 ", instr->dest);
+                        fprintf(out, "  %%v%d = zext %s ", instr->dest, ir_type_to_string(zext->value.type));
                         ir_print_operand(zext->value, out);
                         fprintf(out, " to %s", ty);
                         break;
@@ -482,7 +485,7 @@ void ir_print(const IrProgram* p, FILE* out) {
 
                     case IR_CONDBR: {
                         const IrCondBrInstr* br = container_of(instr, IrCondBrInstr, base);
-                        fprintf(out, "  br i1 ");
+                        fprintf(out, "  br %s ", ir_type_to_string(br->cond.type));
                         ir_print_operand(br->cond, out);
                         fprintf(out, ", label %%%s, label %%%s", br->if_true->label,
                     br->if_false->label);
@@ -503,7 +506,7 @@ void ir_print(const IrProgram* p, FILE* out) {
 
                         for (int i = 0; i < call->nargs; i++) {
                             if (i > 0) fprintf(out, ", ");
-                            fprintf(out, "i32 ");
+                            fprintf(out, "%s ", ir_type_to_string(call->args[i].type));
                             ir_print_operand(call->args[i], out);
                         }
 
